@@ -1,4 +1,4 @@
-"""Tests for the Stage B v0.3 optimizer and training loop."""
+"""Tests for the NCLM v0.3 optimizer and training loop."""
 from __future__ import annotations
 
 import json
@@ -141,8 +141,8 @@ def test_training_config_rejects_non_cpu_device() -> None:
 def test_default_config_matches_cpu_first_low_step_setup() -> None:
     from nclm.training.loop import TrainingConfig as Config
 
-    config = Config.from_json(ROOT / "configs" / "stage_b_v0_3.json")
-    model_config = TransformerConfig.from_json(ROOT / "configs" / "stage_b_v0_3.json")
+    config = Config.from_json(ROOT / "configs" / "nclm_v0_3.json")
+    model_config = TransformerConfig.from_json(ROOT / "configs" / "nclm_v0_3.json")
     assert config.device == "cpu"
     assert config.batch_size_sequences == 2
     assert config.max_steps == 10
@@ -152,7 +152,7 @@ def test_default_config_matches_cpu_first_low_step_setup() -> None:
 
 def test_sample_text_manifest_builds_train_and_validation_sequences() -> None:
     corpus = load_text_manifest(SAMPLE_MANIFEST)
-    config = TransformerConfig.from_json(ROOT / "configs" / "stage_b_v0_3.json")
+    config = TransformerConfig.from_json(ROOT / "configs" / "nclm_v0_3.json")
     train = build_split_sequences(corpus, "train", context_length=config.context_length)
     validation = build_split_sequences(corpus, "validation", context_length=config.context_length)
     assert train and validation

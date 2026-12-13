@@ -15,7 +15,7 @@ def main() -> int:
     except ImportError:
         print("PyTorch: NOT INSTALLED")
         print(
-            "The Stage A baseline remains usable. For Stage B neural execution, "
+            "The legacy visual baseline remains available. For NCLM neural execution, "
             "install the optional PyTorch extra on a supported platform."
         )
         print("Termux/Android installation is not guaranteed.")

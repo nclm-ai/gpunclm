@@ -165,7 +165,7 @@ def _cmd_predict(args):
 
 
 def _cmd_train_neural(args):
-    """Train, checkpoint, or resume the Stage B unified Transformer."""
+    """Train the NCLM unified text Transformer; checkpointing is opt-in for v0.4."""
     from nclm.checkpoints.manager import inspect_checkpoint
     from nclm.neural.tokenizer import ByteTokenizer
     from nclm.neural.transformer import NCLMUnifiedTransformer, TransformerConfig
@@ -619,110 +619,27 @@ def _cmd_visual_alphabet_predict(args):
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="nclm",
-        description="NCLM Stage A baseline and Stage B unified neural training prototype",
+        description="NCLM unified neural model and text-training foundation",
     )
-    parser.add_argument("--version", action="version", version=f"NCLM Stage A {__version__}")
+    parser.add_argument("--version", action="version", version=f"NCLM {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    curriculum = sub.add_parser(
-        "curriculum", help="Build or inspect the staged English-learning curriculum"
-    )
-    curriculum_sub = curriculum.add_subparsers(dest="curriculum_command", required=True)
-    curriculum_build = curriculum_sub.add_parser(
-        "build", help="Write the original English curriculum corpus and manifest"
-    )
-    curriculum_build.add_argument("--out", default="datasets/english_curriculum_v0_6")
-    curriculum_build.set_defaults(func=_cmd_curriculum_build)
-    curriculum_list = curriculum_sub.add_parser(
-        "list", help="List the English curriculum stages and corpus coverage"
-    )
-    curriculum_list.set_defaults(func=_cmd_curriculum_list)
-
-    foundation = sub.add_parser(
-        "foundation", help="Build, inspect, plan and evaluate the Stage 1 foundation curriculum"
-    )
-    foundation_sub = foundation.add_subparsers(dest="foundation_command", required=True)
-    foundation_build = foundation_sub.add_parser(
-        "build", help="Generate the ten-unit Stage 1 corpus and provenance manifest"
-    )
-    foundation_build.add_argument("--out", default="datasets/stage1_foundation_v0_7")
-    foundation_build.set_defaults(func=_cmd_foundation_build)
-    foundation_list = foundation_sub.add_parser(
-        "list", help="Show all Stage 1 units and curriculum coverage"
-    )
-    foundation_list.set_defaults(func=_cmd_foundation_list)
-    foundation_plan = foundation_sub.add_parser(
-        "plan", help="Calculate full-epoch training steps from the generated dataset"
-    )
-    foundation_plan.add_argument("--manifest", default="datasets/stage1_foundation_v0_7/manifest.jsonl")
-    foundation_plan.add_argument("--config", default="configs/stage_b_v0_7.json")
-    foundation_plan.add_argument("--epochs", type=int, default=None)
-    foundation_plan.set_defaults(func=_cmd_foundation_plan)
-    foundation_evaluate = foundation_sub.add_parser(
-        "evaluate", help="Measure Stage 1 skills using independent candidate-scoring tasks"
-    )
-    foundation_evaluate.add_argument("--checkpoint", required=True)
-    foundation_evaluate.add_argument("--config", default="configs/stage_b_v0_7.json")
-    foundation_evaluate.add_argument("--split", choices=["validation", "test"], default="test")
-    foundation_evaluate.add_argument("--report", default="artifacts/evaluations/stage1_v0_7_skill_report.json")
-    foundation_evaluate.set_defaults(func=_cmd_foundation_evaluate)
-
-    dataset = sub.add_parser("dataset", help="Generate the synthetic recognition dataset")
-    dataset_sub = dataset.add_subparsers(dest="dataset_command", required=True)
-    generate = dataset_sub.add_parser("generate", help="Create train/validation/test PNG images")
-    generate.add_argument("--out", default="datasets/generated")
-    generate.add_argument("--train-per-class", type=int, default=100)
-    generate.add_argument("--validation-per-class", type=int, default=25)
-    generate.add_argument("--test-per-class", type=int, default=30)
-    generate.add_argument("--seed", type=int, default=20261204)
-    generate.set_defaults(func=_cmd_dataset)
-
-    train = sub.add_parser("train", help="Train a versioned Stage A visual baseline")
-    train.add_argument("--dataset", default="datasets/generated")
-    train.add_argument(
-        "--output",
-        default=None,
-        help="Model checkpoint path (default depends on --feature-version)",
-    )
-    train.add_argument(
-        "--feature-version",
-        choices=SUPPORTED_FEATURE_VERSIONS,
-        default=FEATURE_VERSION_V1,
-        help="Feature extractor; defaults to the backward-compatible v1 extractor",
-    )
-    train.add_argument("--logs", default="logs/events.jsonl")
-    train.set_defaults(func=_cmd_train)
-
-    evaluate = sub.add_parser("evaluate", help="Evaluate a checkpoint on one dataset split")
-    evaluate.add_argument("--model", required=True)
-    evaluate.add_argument("--dataset", default="datasets/generated")
-    evaluate.add_argument("--split", choices=["train", "validation", "test"], default="test")
-    evaluate.add_argument("--report", default="artifacts/evaluations/test_metrics.json")
-    evaluate.add_argument("--records", default="artifacts/learning_records.jsonl")
-    evaluate.add_argument("--logs", default="logs/events.jsonl")
-    evaluate.add_argument("--min-confidence", type=float, default=0.0)
-    evaluate.set_defaults(func=_cmd_evaluate)
-
-    predict = sub.add_parser("predict", help="Classify one local image")
-    predict.add_argument("image")
-    predict.add_argument("--model", required=True)
-    predict.add_argument("--min-confidence", type=float, default=0.0)
-    predict.add_argument("--records", default="artifacts/learning_records.jsonl")
-    predict.add_argument("--logs", default="logs/events.jsonl")
-    predict.add_argument("--state-out", default="artifacts/state/last_task.json")
-    predict.set_defaults(func=_cmd_predict)
+    # The active CLI exposes the current unified-model workflow and the
+    # separately maintained visual-alphabet experiment. Historical Stage A /
+    # curriculum commands remain in source for reproducibility but are not
+    # part of the active command surface.
 
     neural_train = sub.add_parser(
         "train-neural",
-        help="Train or resume the Stage B unified Transformer with persistent checkpoints",
+        help="Train the NCLM unified text Transformer using the v0.3 training foundation",
     )
     neural_train.add_argument(
-        "--manifest", default="datasets/english_curriculum_v0_6/manifest.jsonl",
-        help="JSONL document manifest with explicit split, provenance, and curriculum metadata",
+        "--manifest", default="datasets/text_sample/manifest.jsonl",
+        help="JSONL text manifest with explicit split and provenance metadata",
     )
     neural_train.add_argument(
-        "--config", default="configs/stage_b_v0_6.json",
-        help="Stage B v0.6 architecture and training configuration",
+        "--config", default="configs/nclm_v0_3.json",
+        help="NCLM v0.3 architecture and text-training configuration",
     )
     neural_train.add_argument(
         "--max-steps", type=int, default=None,
@@ -733,12 +650,12 @@ def build_parser():
         help="Train for this many complete passes over the selected training windows (mutually exclusive with --max-steps)",
     )
     neural_train.add_argument(
-        "--checkpoint", default="artifacts/checkpoints/nclm_unified_v0_6.pt",
-        help="Checkpoint output path (the same unified model lineage is updated)",
+        "--checkpoint", default=None,
+        help="Optional checkpoint output path (checkpointing belongs to v0.4)",
     )
     neural_train.add_argument(
         "--resume", default=None,
-        help="Exactly resume a checkpoint with the same dataset, curriculum stage, and training settings",
+        help="Optional v0.4 exact-resume path; requires the same dataset and training settings",
     )
     neural_train.add_argument(
         "--initialize-from", default=None,
@@ -757,11 +674,11 @@ def build_parser():
         help="Allow replacing an existing checkpoint at the output path for a new run",
     )
     neural_train.add_argument(
-        "--metrics", default="artifacts/training/stage_b_v0_6_metrics.json",
-        help="Training metrics JSON report (separate from the model checkpoint)",
+        "--metrics", default="artifacts/training/nclm_v0_3_metrics.json",
+        help="Training metrics JSON report (separate from model checkpoints)",
     )
     neural_train.add_argument(
-        "--logs", default="logs/stage_b_training.jsonl",
+        "--logs", default="logs/nclm_training.jsonl",
         help="Structured JSONL training events",
     )
     neural_train.set_defaults(func=_cmd_train_neural)
@@ -778,13 +695,13 @@ def build_parser():
         help="Evaluate a saved unified text model on validation or held-out test data",
     )
     neural_eval.add_argument("--checkpoint", required=True)
-    neural_eval.add_argument("--manifest", default="datasets/english_curriculum_v0_6/manifest.jsonl")
-    neural_eval.add_argument("--config", default="configs/stage_b_v0_6.json")
+    neural_eval.add_argument("--manifest", default="datasets/text_sample/manifest.jsonl")
+    neural_eval.add_argument("--config", default="configs/nclm_v0_3.json")
     neural_eval.add_argument("--split", choices=["validation", "test"], default="test")
-    neural_eval.add_argument("--through-stage", type=int, default=1,
-                             help="Evaluate all curriculum material through this stage")
+    neural_eval.add_argument("--through-stage", type=int, default=None,
+                             help="Optional curriculum filter; omitted for the v0.3 baseline corpus")
     neural_eval.add_argument("--batch-size", type=int, default=2)
-    neural_eval.add_argument("--report", default="artifacts/evaluations/stage_b_v0_6_test_metrics.json")
+    neural_eval.add_argument("--report", default="artifacts/evaluations/nclm_v0_3_test_metrics.json")
     neural_eval.set_defaults(func=_cmd_evaluate_neural)
 
     generate_text = sub.add_parser(
@@ -792,7 +709,7 @@ def build_parser():
         help="Generate a text continuation from a saved unified model checkpoint",
     )
     generate_text.add_argument("--checkpoint", required=True)
-    generate_text.add_argument("--config", default="configs/stage_b_v0_6.json")
+    generate_text.add_argument("--config", default="configs/nclm_v0_3.json")
     generate_text.add_argument("--prompt", required=True)
     generate_text.add_argument("--max-new-tokens", type=int, default=80)
     generate_text.add_argument("--temperature", type=float, default=0.0,

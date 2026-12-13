@@ -1,5 +1,7 @@
 # NCLM Stage 1 Phase 1.1 — Implementation Report
 
+> Historical snapshot report: its test-suite and missing-fixture observations describe the pre-cleanup archive state. The current cleaned project audit is recorded in the root `PROJECT_AUDIT.md`.
+
 ## Delivered in this source snapshot
 
 - Added a 52-class case-sensitive visual alphabet path inside `NCLMUnifiedTransformer`, sharing the existing Transformer blocks and checkpoint format.

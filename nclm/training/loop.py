@@ -1,4 +1,4 @@
-"""CPU-first training orchestration for the existing NCLM unified Transformer."""
+"""CPU-first text-training orchestration for the NCLM unified Transformer."""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
@@ -59,18 +59,18 @@ class TrainingConfig:
         if self.gradient_clip_norm <= 0:
             raise ValueError("gradient_clip_norm must be positive")
         if self.device != "cpu":
-            raise ValueError("Stage B v0.4 is CPU-first; device must be 'cpu'")
+            raise ValueError("The current text-training loop supports CPU only; device must be 'cpu'")
 
     @classmethod
     def from_json(cls, path: str | Path) -> "TrainingConfig":
         source = Path(path)
         if not source.is_file():
-            raise FileNotFoundError(f"Stage B training configuration not found: {source}")
+            raise FileNotFoundError(f"NCLM training configuration not found: {source}")
         try:
             payload = json.loads(source.read_text(encoding="utf-8"))
             training = payload["training"]
         except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
-            raise ValueError(f"Invalid Stage B training configuration: {source}") from exc
+            raise ValueError(f"Invalid NCLM training configuration: {source}") from exc
         try:
             return cls(
                 learning_rate=float(training.get("learning_rate", 1e-4)),
@@ -89,7 +89,7 @@ class TrainingConfig:
                 device=str(payload.get("runtime", {}).get("device", "cpu")),
             )
         except (TypeError, ValueError) as exc:
-            raise ValueError(f"Invalid training settings in {source}: {exc}") from exc
+            raise ValueError(f"Invalid NCLM training settings in {source}: {exc}") from exc
 
 
 @dataclass(frozen=True)

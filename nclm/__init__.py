@@ -1,4 +1,4 @@
-"""NCLM Stage A Foundation v0.2."""
+"""NCLM unified neural model project."""
 from nclm.core.version import __version__
 
 __all__ = ["__version__"]

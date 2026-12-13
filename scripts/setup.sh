@@ -3,5 +3,5 @@ set -euo pipefail
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -e '.[dev]'
-echo 'NCLM Stage A environment ready.'
+python -m pip install -e '.[neural,dev]'
+echo 'NCLM development environment ready.'

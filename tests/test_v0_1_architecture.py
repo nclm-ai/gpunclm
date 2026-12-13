@@ -1,7 +1,7 @@
-"""Contract checks for the Stage B v0.1 design configuration.
+"""Contract checks for the NCLM v0.1 design configuration.
 
 These tests validate the specification only; they do not imply that the
-Stage B neural model or training runtime has been implemented.
+neural model or training runtime has been implemented.
 """
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 
-CONFIG_PATH = Path(__file__).parents[1] / "configs" / "stage_b_v0_1.json"
+CONFIG_PATH = Path(__file__).parents[1] / "configs" / "nclm_v0_1.json"
 
 
 def load_config() -> dict:
@@ -17,9 +17,9 @@ def load_config() -> dict:
         return json.load(handle)
 
 
-def test_stage_b_is_explicitly_design_only() -> None:
+def test_v01_is_architecture_specification_only() -> None:
     config = load_config()
-    assert config["experiment"] == "stage_b_v0_1"
+    assert config["experiment"] == "nclm_v0_1"
     assert config["status"] == "design_only"
     assert config["runtime"]["framework_dependency_added"] is False
 

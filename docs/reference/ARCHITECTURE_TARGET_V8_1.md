@@ -1,3 +1,5 @@
+> **Reference status:** This is a proposed target-architecture document retained for design continuity. Its historical "current implementation" and roadmap statements are not authoritative for the cleaned repository. Use `../ROADMAP.md` and `../PROJECT_STATUS.md` for current software status.
+
 # NCLM — Unified Architecture v8.1
 
 **Document type:** Architecture and engineering specification  

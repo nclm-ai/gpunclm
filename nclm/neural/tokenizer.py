@@ -1,4 +1,4 @@
-"""Versioned UTF-8 byte tokenizer used by the Stage B text prototype."""
+"""Versioned UTF-8 byte tokenizer used by the NCLM text prototype."""
 from __future__ import annotations
 
 from dataclasses import dataclass

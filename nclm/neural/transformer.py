@@ -27,7 +27,7 @@ except ImportError as exc:  # pragma: no cover - depends on optional installatio
 
 @dataclass(frozen=True)
 class TransformerConfig:
-    """Validated dimensions and runtime settings for the Stage B prototype."""
+    """Validated dimensions and runtime settings for the NCLM prototype."""
 
     vocab_size: int = 259
     hidden_size: int = 128
@@ -73,18 +73,18 @@ class TransformerConfig:
         if not 0 <= self.pad_token_id < self.vocab_size:
             raise ValueError("pad_token_id must be inside the vocabulary")
         if self.model_lineage != "nclm_unified":
-            raise ValueError("Stage B models must use the nclm_unified lineage")
+            raise ValueError("NCLM models must use the nclm_unified lineage")
 
     @classmethod
     def from_json(cls, path: str | Path) -> "TransformerConfig":
-        """Load dimensions from a Stage B v0.1 or v0.2 JSON configuration."""
+        """Load dimensions from an NCLM architecture JSON configuration."""
         source = Path(path)
         if not source.is_file():
-            raise FileNotFoundError(f"Stage B configuration not found: {source}")
+            raise FileNotFoundError(f"NCLM model configuration not found: {source}")
         try:
             payload = json.loads(source.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
-            raise ValueError(f"Could not read Stage B configuration: {source}") from exc
+            raise ValueError(f"Could not read NCLM model configuration: {source}") from exc
 
         architecture: dict[str, Any] = payload.get("architecture", {})
         if not architecture:
@@ -301,7 +301,7 @@ class NCLMUnifiedTransformer(nn.Module):
         )
         # Initialize the original shared/text pathway before creating visual
         # modules. This preserves the exact seeded initialization sequence of
-        # prior Stage B versions, supporting reproducible legacy experiments.
+        # prior NCLM versions, supporting reproducible legacy experiments.
         self._initialize_parameters()
         if self.config.modality_embedding_count < 2:
             raise ValueError("visual input requires at least two modality embedding slots")
@@ -333,7 +333,7 @@ class NCLMUnifiedTransformer(nn.Module):
     def parameters(self, recurse: bool = True):
         """Yield the legacy text/core parameters for backward-compatible optimizers.
 
-        Stage B checkpoints store optimizer slots for the original text pathway.
+        Text-model checkpoints store optimizer slots for the original text pathway.
         Keeping this default iterator stable permits exact old optimizer-state
         restoration. Visual-phase optimizers must opt in via ``all_parameters``.
         All parameters, including visual ones, remain registered and serialized.
@@ -452,7 +452,7 @@ class NCLMUnifiedTransformer(nn.Module):
     def load_state_dict(self, state_dict, strict: bool = True, assign: bool = False):
         """Load current or legacy text-only unified checkpoints.
 
-        Older Stage B checkpoints have no ``visual_*`` keys. They remain
+        Older text-model checkpoints have no ``visual_*`` keys. They remain
         compatible: their shared text weights are restored and only the newly
         introduced visual pathway retains its fresh initialization. Missing
         or unexpected non-visual keys still fail under strict loading.

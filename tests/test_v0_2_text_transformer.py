@@ -1,4 +1,4 @@
-"""Behavior and contract tests for the Stage B v0.2 unified neural core."""
+"""Behavior and contract tests for the NCLM v0.2 unified neural core."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -20,8 +20,8 @@ from nclm.neural.transformer import (
 
 
 ROOT = Path(__file__).parents[1]
-CONFIG_V01 = ROOT / "configs" / "stage_b_v0_1.json"
-CONFIG_V02 = ROOT / "configs" / "stage_b_v0_2.json"
+CONFIG_V01 = ROOT / "configs" / "nclm_v0_1.json"
+CONFIG_V02 = ROOT / "configs" / "nclm_v0_2.json"
 
 
 @pytest.fixture()
@@ -40,7 +40,7 @@ def small_config() -> TransformerConfig:
     )
 
 
-def test_stage_b_configs_load_into_model_config() -> None:
+def test_v01_and_v02_configs_load_into_model_config() -> None:
     old_spec = TransformerConfig.from_json(CONFIG_V01)
     new_spec = TransformerConfig.from_json(CONFIG_V02)
     assert old_spec.hidden_size == new_spec.hidden_size == 128

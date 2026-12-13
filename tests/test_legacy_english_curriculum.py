@@ -19,8 +19,8 @@ from nclm.training.text_data import (
 
 
 ROOT = Path(__file__).resolve().parents[1]
-V05_CONFIG = ROOT / "configs" / "stage_b_v0_5.json"
-V06_CONFIG = ROOT / "configs" / "stage_b_v0_6.json"
+V05_CONFIG = ROOT / "configs" / "nclm_v0_2.json"
+V06_CONFIG = ROOT / "configs" / "nclm_v0_2.json"
 
 
 def _tokenizer_config() -> dict[str, object]:

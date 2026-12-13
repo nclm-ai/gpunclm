@@ -1,3 +1,3 @@
-__version__ = "0.2.1"
+__version__ = "0.3.0"
 MODEL_FORMAT_VERSION = 1
 DATASET_FORMAT_VERSION = 1

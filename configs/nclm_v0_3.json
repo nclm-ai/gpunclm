@@ -1,0 +1,61 @@
+{
+  "project": "NCLM",
+  "architecture": {
+    "one_unified_model": true,
+    "one_shared_backbone": true,
+    "model_lineage": "nclm_unified",
+    "architecture_version": "0.2.0",
+    "active_modalities": [
+      "text"
+    ],
+    "reserved_modalities": [
+      "image",
+      "audio",
+      "video"
+    ],
+    "hidden_size": 128,
+    "num_layers": 4,
+    "num_attention_heads": 4,
+    "head_dimension": 32,
+    "context_length": 128,
+    "modality_embedding_count": 4,
+    "position_encoding": "RoPE",
+    "normalization": "pre_norm_RMSNorm",
+    "feed_forward": {
+      "type": "SwiGLU",
+      "hidden_size": 512
+    },
+    "tokenizer": {
+      "name": "utf8_byte_v1",
+      "vocab_size": 259,
+      "byte_token_id_min": 0,
+      "byte_token_id_max": 255,
+      "special_tokens": {
+        "PAD": 256,
+        "BOS": 257,
+        "EOS": 258
+      }
+    },
+    "estimated_parameter_count": 1090048,
+    "pad_token_id": 256
+  },
+  "training": {
+    "learning_rate": 0.0001,
+    "weight_decay": 0.01,
+    "batch_size_sequences": 2,
+    "gradient_accumulation_steps": 2,
+    "gradient_clip_norm": 1.0,
+    "warmup_steps": 1,
+    "max_steps": 10,
+    "validation_interval_steps": 5,
+    "seed": 20261210,
+    "dropout": 0.1
+  },
+  "runtime": {
+    "device": "cpu",
+    "framework": "PyTorch"
+  },
+  "milestone": "v0.3",
+  "experiment": "nclm_v0_3",
+  "status": "final_baseline"
+}

@@ -1,8 +1,12 @@
-"""Stage B v0.4 checkpoint integrity, compatibility, and resume tests."""
+"""NCLM v0.4 checkpoint integrity, compatibility, and resume tests."""
 from __future__ import annotations
 
 from copy import deepcopy
 from pathlib import Path
+import json
+import os
+import subprocess
+import sys
 
 import pytest
 
@@ -255,3 +259,47 @@ def test_explicit_overwrite_is_supported(tmp_path: Path) -> None:
     )
     assert result.checkpoint_saved is True
     assert inspect_checkpoint(checkpoint)["global_step"] == 1
+
+
+def test_cli_resume_works_across_fresh_processes(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    checkpoint = tmp_path / "fresh-process.pt"
+    first_metrics = tmp_path / "first_metrics.json"
+    second_metrics = tmp_path / "second_metrics.json"
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(root) + os.pathsep + env.get("PYTHONPATH", "")
+
+    first = subprocess.run(
+        [
+            sys.executable, "-m", "nclm.cli", "train-neural",
+            "--config", "configs/nclm_v0_3.json",
+            "--manifest", "datasets/text_sample/manifest.jsonl",
+            "--max-steps", "1",
+            "--checkpoint", str(checkpoint),
+            "--metrics", str(first_metrics),
+            "--logs", str(tmp_path / "first.jsonl"),
+        ],
+        cwd=root, env=env, check=True, capture_output=True, text=True,
+    )
+    first_result = json.loads(first.stdout)
+    assert first_result["optimizer_steps_total"] == 1
+    assert first_result["checkpoint_saved"] is True
+
+    second = subprocess.run(
+        [
+            sys.executable, "-m", "nclm.cli", "train-neural",
+            "--config", "configs/nclm_v0_3.json",
+            "--manifest", "datasets/text_sample/manifest.jsonl",
+            "--max-steps", "2",
+            "--resume", str(checkpoint),
+            "--checkpoint", str(checkpoint),
+            "--metrics", str(second_metrics),
+            "--logs", str(tmp_path / "second.jsonl"),
+        ],
+        cwd=root, env=env, check=True, capture_output=True, text=True,
+    )
+    second_result = json.loads(second.stdout)
+    assert second_result["resumed_from_step"] == 1
+    assert second_result["optimizer_steps_total"] == 2
+    assert second_result["checkpoint_saved"] is True
+    assert checkpoint.is_file()

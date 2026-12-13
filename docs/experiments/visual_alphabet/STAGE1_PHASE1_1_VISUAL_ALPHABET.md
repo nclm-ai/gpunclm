@@ -16,7 +16,7 @@ Attribution: Gregory Cohen, Saeed Afshar, Jonathan Tapson, André van Schaik, Th
 
 **License status is unverified by this repository.** The NIST landing page and accessible official source material used here do not provide an explicit dataset license grant sufficient for this implementation to claim a license. No public-domain, MIT, or Creative Commons license is assumed. Review the downloaded README and obtain clarification before redistribution or commercial use. `metadata/source_acquisition.json` and `metadata/dataset_report.json` record this limitation.
 
-Additional printed-domain investigation is recorded separately in [`SOURCES.md`](../datasets/stage1_phase1_1_visual_alphabet/SOURCES.md). No printed data is incorporated at this phase because the reviewed candidates either lack character-level localization or have unclear domain provenance.
+Additional printed-domain investigation is recorded separately in [`SOURCES.md`](../../../datasets/stage1_phase1_1_visual_alphabet/SOURCES.md). No printed data is incorporated at this phase because the reviewed candidates either lack character-level localization or have unclear domain provenance.
 
 ## Classes and labels
 

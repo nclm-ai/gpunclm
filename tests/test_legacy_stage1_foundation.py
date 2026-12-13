@@ -21,7 +21,7 @@ from nclm.training.text_data import build_split_sequences, load_text_manifest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-V07_CONFIG = ROOT / "configs" / "stage_b_v0_7.json"
+V07_CONFIG = ROOT / "configs" / "nclm_v0_3.json"
 
 
 def _small_model() -> NCLMUnifiedTransformer:
@@ -160,7 +160,7 @@ def test_candidate_scoring_and_skill_evaluation_restore_model_mode(monkeypatch: 
 def test_v07_preserves_v06_unified_architecture_and_parameter_count() -> None:
     from nclm.neural.transformer import TransformerConfig
 
-    v06 = TransformerConfig.from_json(ROOT / "configs" / "stage_b_v0_6.json")
+    v06 = TransformerConfig.from_json(ROOT / "configs" / "nclm_v0_2.json")
     v07 = TransformerConfig.from_json(V07_CONFIG)
     assert v06 == v07
     model = NCLMUnifiedTransformer(v07)
@@ -168,12 +168,12 @@ def test_v07_preserves_v06_unified_architecture_and_parameter_count() -> None:
     assert model.parameter_count == 1_090_048
 
 
-def test_cli_exposes_foundation_and_epoch_commands() -> None:
+def test_active_cli_uses_v0_3_and_hides_legacy_foundation_commands() -> None:
     from nclm.cli import build_parser
 
     parser = build_parser()
     args = parser.parse_args(["train-neural", "--epochs", "5", "--config", str(V07_CONFIG)])
     assert args.epochs == 5
     assert args.func.__name__ == "_cmd_train_neural"
-    foundation_args = parser.parse_args(["foundation", "build", "--out", "tmp-stage1"])
-    assert foundation_args.func.__name__ == "_cmd_foundation_build"
+    with pytest.raises(SystemExit):
+        parser.parse_args(["foundation", "build", "--out", "tmp-stage1"])

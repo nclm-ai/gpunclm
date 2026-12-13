@@ -1,4 +1,4 @@
-"""Autoregressive text generation for the Stage B unified Transformer."""
+"""Autoregressive text generation for the NCLM unified Transformer."""
 from __future__ import annotations
 
 import math

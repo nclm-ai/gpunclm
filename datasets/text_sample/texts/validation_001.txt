@@ -1,0 +1,1 @@
+Validation data is kept separate from training data. It measures the model during development without changing its parameters.

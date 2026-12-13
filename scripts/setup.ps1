@@ -2,5 +2,5 @@ $ErrorActionPreference = "Stop"
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"
-Write-Host "NCLM Stage A environment ready."
+python -m pip install -e ".[neural,dev]"
+Write-Host "NCLM development environment ready."
