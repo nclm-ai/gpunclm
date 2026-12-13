@@ -12,7 +12,9 @@ import time
 
 
 DISTINCTION_PAIRS = (("O", "o"), ("C", "c"), ("S", "s"), ("P", "p"),
-                     ("W", "w"), ("X", "x"), ("I", "l"))
+                     ("W", "w"), ("X", "x"), ("I", "l"), ("I", "i"),
+                     ("l", "i"), ("M", "m"), ("F", "f"), ("U", "u"),
+                     ("V", "v"), ("Z", "z"), ("K", "k"))
 
 
 def classification_metrics(

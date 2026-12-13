@@ -57,3 +57,6 @@ Thumbs.db
 /datasets/stage1_phase1_1_visual_alphabet/metadata/dataset_report.json
 /datasets/stage1_phase1_1_visual_alphabet/metadata/class_counts.json
 /datasets/stage1_phase1_1_visual_alphabet/metadata/source_acquisition.json
+
+# Optional third-party handwriting source; keep separately obtained data out of Git
+/datasets/the_v6_english_train/

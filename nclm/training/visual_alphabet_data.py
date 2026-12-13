@@ -180,3 +180,128 @@ def balanced_sample_weights(dataset: VisualAlphabetDataset) -> torch.DoubleTenso
 
 
 __all__ = ["VisualAlphabetDataset", "balanced_sample_weights", "load_visual_alphabet_dataset"]
+
+
+class ImportedVisualAlphabetDataset(Dataset):
+    """Training-only reader for an imported 52-class NPY shard."""
+
+    def __init__(self, root: str | Path) -> None:
+        self.root = Path(root).expanduser().resolve()
+        metadata_path = self.root / "metadata" / "dataset_report.json"
+        images_path = self.root / "processed" / "images.npy"
+        labels_path = self.root / "processed" / "labels.npy"
+        if not metadata_path.is_file() or not images_path.is_file() or not labels_path.is_file():
+            raise FileNotFoundError(
+                f"Imported dataset must contain metadata/dataset_report.json and processed/images.npy, labels.npy: {self.root}"
+            )
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        if metadata.get("target_split") != "training_only; never merged into validation or test":
+            raise ValueError("Additional visual alphabet data must be explicitly marked training_only")
+        self.images = np.load(images_path, mmap_mode="r", allow_pickle=False)
+        self.label_array = np.load(labels_path, mmap_mode="r", allow_pickle=False)
+        if self.images.ndim != 3 or tuple(self.images.shape[1:]) != (28, 28) or self.images.dtype != np.uint8:
+            raise ValueError("Additional images must be uint8 [N,28,28]")
+        if self.label_array.ndim != 1 or self.label_array.dtype != np.uint8 or len(self.images) != len(self.label_array):
+            raise ValueError("Additional labels must be uint8 [N] and align with images")
+        if len(self.images) == 0 or np.any(self.label_array > 51):
+            raise ValueError("Additional labels must contain non-empty class indices in [0,51]")
+        self.indices = np.arange(len(self.images), dtype=np.int64)
+        self.metadata = metadata
+
+    def __len__(self) -> int:
+        return int(self.indices.size)
+
+    def __getitem__(self, index: int) -> tuple[torch.Tensor, int]:
+        source_index = int(self.indices[index])
+        image = np.asarray(self.images[source_index], dtype=np.uint8).copy()
+        tensor = torch.from_numpy(image).to(dtype=torch.float32).div_(255.0).unsqueeze(0)
+        return tensor, int(self.label_array[source_index])
+
+    @property
+    def labels(self) -> list[int]:
+        return np.asarray(self.label_array[self.indices], dtype=np.uint8).astype(int).tolist()
+
+    @property
+    def class_counts(self) -> dict[str, int]:
+        counts = np.bincount(self.label_array[self.indices], minlength=52)
+        return {character: int(counts[index]) for index, character in enumerate(CLASS_CHARS)}
+
+    def limit_per_class(self, maximum: int | None, *, seed: int) -> None:
+        if maximum is None:
+            return
+        rng = np.random.default_rng(seed)
+        labels = np.asarray(self.label_array[self.indices], dtype=np.uint8)
+        selected: list[int] = []
+        for class_index in range(52):
+            positions = np.flatnonzero(labels == class_index)
+            if positions.size == 0:
+                continue
+            chosen = rng.permutation(positions)[:maximum]
+            selected.extend(int(self.indices[position]) for position in chosen)
+        self.indices = np.asarray(sorted(selected), dtype=np.int64)
+
+
+class CombinedVisualAlphabetDataset(Dataset):
+    """Concatenate EMNIST and auxiliary writer samples without altering held-out splits."""
+
+    def __init__(self, datasets: list[Dataset]) -> None:
+        self.datasets = datasets
+        self.offsets: list[int] = []
+        total = 0
+        self._labels: list[int] = []
+        for dataset in datasets:
+            self.offsets.append(total)
+            total += len(dataset)
+            self._labels.extend(dataset.labels)
+        self.total = total
+        self._map: np.ndarray | None = None
+        if self.total == 0:
+            raise ValueError("Combined visual alphabet training dataset is empty")
+
+    def __len__(self) -> int:
+        return int(len(self._map)) if self._map is not None else self.total
+
+    def __getitem__(self, index: int) -> tuple[torch.Tensor, int]:
+        mapped_index = int(self._map[index]) if self._map is not None else index
+        for dataset_index in range(len(self.datasets) - 1, -1, -1):
+            offset = self.offsets[dataset_index]
+            if mapped_index >= offset:
+                return self.datasets[dataset_index][mapped_index - offset]
+        raise IndexError(index)
+
+    @property
+    def labels(self) -> list[int]:
+        if self._map is None:
+            return self._labels
+        return [self._all_labels[int(index)] for index in self._map]
+
+    @property
+    def class_counts(self) -> dict[str, int]:
+        counts = np.bincount(np.asarray(self.labels, dtype=np.int64), minlength=52)
+        return {character: int(counts[index]) for index, character in enumerate(CLASS_CHARS)}
+
+    def limit_per_class(self, maximum: int | None, *, seed: int) -> None:
+        if maximum is None:
+            return
+        rng = np.random.default_rng(seed)
+        labels = np.asarray(self._all_labels, dtype=np.int64)
+        selected: list[int] = []
+        for class_index in range(52):
+            positions = np.flatnonzero(labels == class_index)
+            if positions.size == 0:
+                continue
+            chosen = rng.permutation(positions)[:maximum]
+            selected.extend(int(index) for index in chosen)
+        self._map = np.asarray(sorted(selected), dtype=np.int64)
+
+    @property
+    def _all_labels(self) -> list[int]:
+        if not hasattr(self, "__all_label_cache"):
+            self.__all_label_cache = list(self._labels)
+        return self.__all_label_cache
+
+
+__all__ = [
+    "VisualAlphabetDataset", "ImportedVisualAlphabetDataset", "CombinedVisualAlphabetDataset",
+    "balanced_sample_weights", "load_visual_alphabet_dataset",
+]

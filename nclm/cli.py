@@ -493,6 +493,19 @@ def _cmd_visual_alphabet_inspect(args):
     print(json.dumps(inspect_dataset(args.root), indent=2, ensure_ascii=False))
 
 
+def _cmd_visual_alphabet_import_the(args):
+    from nclm.datasets.the_handwritten import import_the_version6
+    print("[visual-alphabet] T-H-E Version VI import started.", flush=True)
+    report = import_the_version6(
+        args.source, args.output_root,
+        label_column=args.label_column,
+        invert_pixels=args.invert_pixels,
+        transpose_images=args.transpose_images,
+        rights_note=args.rights_note,
+    )
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+
+
 def _cmd_visual_alphabet_train(args):
     from nclm.neural.transformer import NCLMUnifiedTransformer
     from nclm.training.visual_alphabet import (
@@ -509,6 +522,10 @@ def _cmd_visual_alphabet_train(args):
         seed=args.seed if args.seed is not None else int(settings_payload.get("seed", 20261212)),
         balanced_sampling=not args.no_balanced_sampling and bool(settings_payload.get("balanced_sampling", True)),
         num_workers=0,
+        augmentation_strength=float(settings_payload.get("augmentation_strength", 0.0)),
+        focal_gamma=float(settings_payload.get("focal_gamma", 0.0)),
+        pair_margin_weight=float(settings_payload.get("pair_margin_weight", 0.0)),
+        pair_margin=float(settings_payload.get("pair_margin", 0.5)),
         max_train_samples_per_class=settings_payload.get("max_train_samples_per_class"),
         max_validation_samples_per_class=settings_payload.get("max_validation_samples_per_class"),
         device=args.device or str(settings_payload.get("device", "auto")),
@@ -530,6 +547,7 @@ def _cmd_visual_alphabet_train(args):
         resume_from=args.resume,
         initialize_from=args.initialize_from,
         log_path=args.logs or payload.get("logging", {}).get("path", "logs/stage1_phase1_1_visual_alphabet.jsonl"),
+        additional_data_root=args.additional_data_root,
     )
     report_path = args.report or payload.get("training", {}).get("report", "artifacts/training/stage1_phase1_1_visual_alphabet.json")
     output = _write_json_report(report, report_path)
@@ -800,12 +818,23 @@ def build_parser():
     visual_inspect = visual_sub.add_parser("inspect", help="Validate and report the prepared visual alphabet dataset")
     visual_inspect.add_argument("--root", default="datasets/stage1_phase1_1_visual_alphabet")
     visual_inspect.set_defaults(func=_cmd_visual_alphabet_inspect)
+    visual_import_the = visual_sub.add_parser(
+        "import-the", help="Import T-H-E Dataset Version VI English originals as training-only auxiliary data"
+    )
+    visual_import_the.add_argument("--source", required=True, help="Path to the separately obtained version6.csv")
+    visual_import_the.add_argument("--output-root", required=True, help="New output folder for the imported training shard")
+    visual_import_the.add_argument("--label-column", default="auto", help="CSV label column: auto, 0, or -1")
+    visual_import_the.add_argument("--invert-pixels", action="store_true", help="Invert source pixels if preview shows black background / white strokes")
+    visual_import_the.add_argument("--transpose-images", action="store_true", help="Transpose 28x28 images if preview shows rotated/mirrored glyphs")
+    visual_import_the.add_argument("--rights-note", required=True, help="Your recorded basis for use; this does not verify legal permission")
+    visual_import_the.set_defaults(func=_cmd_visual_alphabet_import_the)
     visual_train = visual_sub.add_parser("train", help="Train the visual pathway inside the existing unified NCLM model")
     visual_train.add_argument("--config", default="configs/stage1_phase1_1_visual_alphabet.json")
     visual_train.add_argument("--root", default=None)
     visual_train.add_argument("--checkpoint", default=None)
     visual_train.add_argument("--resume", default=None)
     visual_train.add_argument("--initialize-from", default=None, help="Warm-start shared layers from a compatible nclm_unified checkpoint")
+    visual_train.add_argument("--additional-data-root", default=None, help="Optional imported training-only 52-class dataset root")
     visual_train.add_argument("--epochs", type=int, default=None)
     visual_train.add_argument("--batch-size", type=int, default=None)
     visual_train.add_argument("--learning-rate", type=float, default=None)

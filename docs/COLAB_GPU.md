@@ -82,3 +82,11 @@ Use `--device auto` to select CUDA when available and otherwise fall back to CPU
 
 - [Colab FAQ: runtime types, resource limits, Drive I/O](https://research.google.com/colaboratory/faq.html)
 - [Colab notebook: external data, Google Drive mounting and file I/O](https://colab.research.google.com/notebooks/io.ipynb)
+
+## 7. Visual alphabet V2 — use additional writer data
+
+The V2 workflow is documented in [`VISUAL_ALPHABET_V2.md`](VISUAL_ALPHABET_V2.md). It starts from the accepted V1 checkpoint using `--initialize-from`, imports T-H-E Version VI English originals as a training-only dataset, and saves to a separate V2 checkpoint. Do not use `--resume` for the V1-to-V2 transition.
+
+The T-H-E CSV is not included in the project. Download it separately only after confirming your rights to use it. Upload it to Drive and run the importer; inspect the generated preview for correct polarity and orientation before training. The importer requires the user to record a rights note, but does not verify that note or determine legal permission.
+
+The V2 configuration uses batch size 128, learning rate 0.0001, 16 epochs, small affine augmentation, focal loss and a low-weight margin objective for selected confusable case pairs. Start with batch size 128 on an L4 and reduce to 64 if memory is insufficient. These are starting values to test, not a promise of improved accuracy. The held-out EMNIST test split remains unchanged and must be used only for the final V1-versus-V2 comparison.

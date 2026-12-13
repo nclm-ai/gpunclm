@@ -345,3 +345,9 @@ A passing test suite means the software checks pass. It does **not** by itself p
 ## License
 
 See `LICENSE`. The project files are provided as an engineering starter; generated datasets and third-party fonts retain their own applicable terms. This baseline does not bundle third-party font files.
+
+## Visual alphabet V2 — improve difficult case-sensitive characters
+
+The optional V2 training recipe adds original external handwriting (T-H-E Version VI English subset), training-only affine augmentation, focal loss and a small hard-pair margin for confusing glyph pairs. It keeps the existing `nclm_unified` Transformer model configuration and writes a new candidate checkpoint; it does not overwrite the prior Phase 1.1 checkpoint or alter EMNIST validation/test data.
+
+See [`docs/VISUAL_ALPHABET_V2.md`](docs/VISUAL_ALPHABET_V2.md) for dataset rights requirements, CSV import validation, the V2 Colab commands and promotion criteria. The T-H-E CSV itself is intentionally not bundled; check its reuse terms with the dataset authors before using it.

@@ -21,6 +21,7 @@ from nclm.neural.tokenizer import ByteTokenizer
 from nclm.neural.transformer import NCLMUnifiedTransformer, TransformerConfig
 from nclm.observability.progress import report_progress
 from nclm.training.visual_alphabet_data import (
+    CombinedVisualAlphabetDataset, ImportedVisualAlphabetDataset,
     VisualAlphabetDataset, balanced_sample_weights, load_visual_alphabet_dataset,
 )
 
@@ -58,6 +59,10 @@ class VisualTrainingSettings:
     seed: int = 20261212
     balanced_sampling: bool = True
     num_workers: int = 0
+    augmentation_strength: float = 0.0
+    focal_gamma: float = 0.0
+    pair_margin_weight: float = 0.0
+    pair_margin: float = 0.5
     max_train_samples_per_class: int | None = None
     max_validation_samples_per_class: int | None = None
     device: str = "auto"
@@ -71,6 +76,14 @@ class VisualTrainingSettings:
             raise ValueError("weight_decay must be finite and non-negative")
         if self.num_workers != 0:
             raise ValueError("num_workers must remain 0 for Termux-friendly deterministic loading")
+        if not math.isfinite(self.augmentation_strength) or not 0.0 <= self.augmentation_strength <= 1.5:
+            raise ValueError("augmentation_strength must be finite and in [0, 1.5]")
+        if not math.isfinite(self.focal_gamma) or not 0.0 <= self.focal_gamma <= 5.0:
+            raise ValueError("focal_gamma must be finite and in [0, 5]")
+        if not math.isfinite(self.pair_margin_weight) or self.pair_margin_weight < 0:
+            raise ValueError("pair_margin_weight must be finite and non-negative")
+        if not math.isfinite(self.pair_margin) or self.pair_margin < 0:
+            raise ValueError("pair_margin must be finite and non-negative")
         for name in ("max_train_samples_per_class", "max_validation_samples_per_class"):
             value = getattr(self, name)
             if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value <= 0):
@@ -129,6 +142,113 @@ def _dataset_fingerprint(root: Path) -> tuple[str, dict[str, Any]]:
     return digest.hexdigest(), {"manifest_and_metadata_sha256": hashes, "class_counts": report["class_counts"]}
 
 
+def _assert_no_auxiliary_holdout_duplicates(
+    additional: ImportedVisualAlphabetDataset | None,
+    validation: VisualAlphabetDataset,
+    root: Path,
+) -> dict[str, int] | None:
+    """Reject exact auxiliary-image overlap with EMNIST validation/test splits."""
+    if additional is None:
+        return None
+    test = load_visual_alphabet_dataset(root, "test")
+    held_out_hashes: set[bytes] = set()
+    for split_data in (validation, test):
+        for sample_index in split_data.indices:
+            image = np.asarray(split_data._image_array[int(sample_index)], dtype=np.uint8)
+            held_out_hashes.add(hashlib.sha256(image.tobytes()).digest())
+    duplicates = 0
+    for image in additional.images:
+        digest = hashlib.sha256(np.asarray(image, dtype=np.uint8).tobytes()).digest()
+        if digest in held_out_hashes:
+            duplicates += 1
+    if duplicates:
+        raise ValueError(
+            f"Auxiliary training data contains {duplicates} exact-image duplicate(s) of EMNIST "
+            "validation/test images. Remove/quarantine them before training to preserve holdout integrity."
+        )
+    return {
+        "auxiliary_samples_checked": int(len(additional)),
+        "held_out_unique_images_checked": len(held_out_hashes),
+        "exact_overlap_count": 0,
+    }
+
+
+def _additional_dataset_fingerprint(dataset: ImportedVisualAlphabetDataset | None) -> tuple[str | None, dict[str, Any] | None]:
+    if dataset is None:
+        return None, None
+    tracked = [
+        dataset.root / "metadata" / "dataset_report.json",
+        dataset.root / "processed" / "images.npy",
+        dataset.root / "processed" / "labels.npy",
+        dataset.root / "manifests" / "train.jsonl",
+    ]
+    hashes = {str(path.relative_to(dataset.root)): _file_sha256(path) for path in tracked}
+    digest = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode("utf-8")).hexdigest()
+    return digest, {"root": str(dataset.root), "sha256": hashes, "metadata": dataset.metadata}
+
+
+def _augment_visual_batch(images: torch.Tensor, strength: float) -> torch.Tensor:
+    """Small affine jitter on training batches only; no validation/test transforms."""
+    if strength <= 0 or images.numel() == 0:
+        return images
+    batch = images.shape[0]
+    device, dtype = images.device, images.dtype
+    angle = (torch.rand(batch, device=device, dtype=dtype) * 2 - 1) * (6.0 * math.pi / 180.0 * strength)
+    scale = 1.0 + (torch.rand(batch, device=device, dtype=dtype) * 2 - 1) * (0.045 * strength)
+    shear = (torch.rand(batch, device=device, dtype=dtype) * 2 - 1) * (0.025 * strength)
+    tx = (torch.rand(batch, device=device, dtype=dtype) * 2 - 1) * (2.0 / 27.0 * strength)
+    ty = (torch.rand(batch, device=device, dtype=dtype) * 2 - 1) * (2.0 / 27.0 * strength)
+    cosine, sine = torch.cos(angle) * scale, torch.sin(angle) * scale
+    theta = torch.zeros((batch, 2, 3), device=device, dtype=dtype)
+    theta[:, 0, 0] = cosine
+    theta[:, 0, 1] = -sine + shear
+    theta[:, 1, 0] = sine
+    theta[:, 1, 1] = cosine
+    theta[:, 0, 2] = tx
+    theta[:, 1, 2] = ty
+    grid = F.affine_grid(theta, images.size(), align_corners=False)
+    # Border padding is neutral here because the background is normalized to 1.0.
+    return F.grid_sample(images, grid, mode="bilinear", padding_mode="border", align_corners=False)
+
+
+_CONFUSABLE_PAIRS = (("O", "o"), ("C", "c"), ("S", "s"), ("P", "p"),
+                     ("W", "w"), ("X", "x"), ("I", "l"), ("I", "i"),
+                     ("l", "i"), ("M", "m"), ("F", "f"), ("U", "u"),
+                     ("V", "v"), ("Z", "z"), ("K", "k"))
+
+
+def _visual_training_loss(logits: torch.Tensor, labels: torch.Tensor, settings: VisualTrainingSettings) -> tuple[torch.Tensor, dict[str, float]]:
+    log_probabilities = F.log_softmax(logits, dim=-1)
+    per_sample_ce = F.nll_loss(log_probabilities, labels, reduction="none")
+    probabilities = torch.exp(-per_sample_ce)
+    focal = (((1.0 - probabilities).clamp_min(0.0)) ** settings.focal_gamma * per_sample_ce).mean()
+
+    if settings.pair_margin_weight > 0:
+        character_to_index = {character: index for index, character in enumerate(CLASS_CHARS)}
+        individual_pair_losses = []
+        for left, right in _CONFUSABLE_PAIRS:
+            left_index, right_index = character_to_index[left], character_to_index[right]
+            paired_mask = (labels == left_index) | (labels == right_index)
+            if not torch.any(paired_mask):
+                continue
+            paired_labels = labels[paired_mask]
+            paired_competitors = torch.where(
+                paired_labels == left_index,
+                torch.full_like(paired_labels, right_index),
+                torch.full_like(paired_labels, left_index),
+            )
+            correct_scores = logits[paired_mask].gather(1, paired_labels.unsqueeze(1)).squeeze(1)
+            competitor_scores = logits[paired_mask].gather(1, paired_competitors.unsqueeze(1)).squeeze(1)
+            individual_pair_losses.append(
+                F.relu(settings.pair_margin - (correct_scores - competitor_scores)).mean()
+            )
+        pair_loss = torch.stack(individual_pair_losses).mean() if individual_pair_losses else logits.new_zeros(())
+    else:
+        pair_loss = logits.new_zeros(())
+    total = focal + settings.pair_margin_weight * pair_loss
+    return total, {"focal_loss": float(focal.detach().item()), "pair_margin_loss": float(pair_loss.detach().item())}
+
+
 def _make_batch(dataset: VisualAlphabetDataset, indices: list[int]) -> tuple[torch.Tensor, torch.Tensor]:
     items = [dataset[index] for index in indices]
     return torch.stack([item[0] for item in items]), torch.tensor([item[1] for item in items], dtype=torch.long)
@@ -155,6 +275,7 @@ def train_visual_alphabet(
     resume_from: str | Path | None = None,
     initialize_from: str | Path | None = None,
     log_path: str | Path | None = None,
+    additional_data_root: str | Path | None = None,
 ) -> dict[str, Any]:
     root = Path(root)
     checkpoint_path = Path(checkpoint_path)
@@ -167,6 +288,15 @@ def train_visual_alphabet(
     data_started = time.time()
     train_data = load_visual_alphabet_dataset(root, "train")
     validation_data = load_visual_alphabet_dataset(root, "validation")
+    additional_data = ImportedVisualAlphabetDataset(additional_data_root) if additional_data_root else None
+    additional_fingerprint, additional_metadata = _additional_dataset_fingerprint(additional_data)
+    auxiliary_leakage_audit = _assert_no_auxiliary_holdout_duplicates(additional_data, validation_data, root)
+    if additional_data is not None:
+        train_data = CombinedVisualAlphabetDataset([train_data, additional_data])
+        print(
+            f"[train] Added auxiliary handwriting: {len(additional_data):,} training-only samples "
+            f"from {additional_data.root}", flush=True,
+        )
     print(
         f"[train] Dataset loaded: train={len(train_data):,} samples, "
         f"validation={len(validation_data):,} samples | elapsed={time.time() - data_started:.1f}s",
@@ -177,6 +307,8 @@ def train_visual_alphabet(
     if set(train_data.labels) != set(range(52)) or set(validation_data.labels) != set(range(52)):
         raise ValueError("train and validation manifests must each represent all 52 classes")
     fingerprint, dataset_metadata = _dataset_fingerprint(root)
+    if additional_fingerprint:
+        fingerprint = hashlib.sha256((fingerprint + additional_fingerprint).encode("ascii")).hexdigest()
     model_config = asdict(model.config)
     tokenizer_config = _tokenizer_checkpoint_config()
     training_signature = asdict(settings)
@@ -248,6 +380,8 @@ def train_visual_alphabet(
         model.train()
         total_loss = 0.0
         total_seen = 0
+        total_focal_loss = 0.0
+        total_pair_margin_loss = 0.0
         epoch_started = time.time()
         print(f"[train] Epoch {epoch_index + 1}/{settings.epochs} started.", flush=True)
         for batch_index, (images, labels) in enumerate(_training_batches(train_data, settings), start=1):
@@ -259,14 +393,17 @@ def train_visual_alphabet(
                 )
             images = images.to(device=device, non_blocking=device.type == "cuda")
             labels = labels.to(device=device, non_blocking=device.type == "cuda")
+            images = _augment_visual_batch(images, settings.augmentation_strength)
             optimizer.zero_grad(set_to_none=True)
             logits = model.forward_visual(images)
-            loss = F.cross_entropy(logits, labels)
+            loss, loss_parts = _visual_training_loss(logits, labels, settings)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.all_parameters(), max_norm=1.0)
             optimizer.step()
             batch_count = int(labels.numel())
             total_loss += float(loss.item()) * batch_count
+            total_focal_loss += loss_parts["focal_loss"] * batch_count
+            total_pair_margin_loss += loss_parts["pair_margin_loss"] * batch_count
             total_seen += batch_count
             step += 1
             if batch_index == 1 or batch_index % progress_every == 0 or batch_index == total_batches:
@@ -290,7 +427,12 @@ def train_visual_alphabet(
             device=str(device),
             progress_label=f"validation/epoch {epoch_index + 1}",
         )
-        training_history.append({"epoch": epoch_index + 1, "step": step, "loss": train_loss, "samples_seen": total_seen})
+        training_history.append({
+            "epoch": epoch_index + 1, "step": step, "loss": train_loss,
+            "focal_loss": total_focal_loss / max(total_seen, 1),
+            "pair_margin_loss": total_pair_margin_loss / max(total_seen, 1),
+            "samples_seen": total_seen,
+        })
         validation_metrics["epoch"] = epoch_index + 1
         validation_history.append(validation_metrics)
         checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
@@ -319,6 +461,8 @@ def train_visual_alphabet(
             "epoch": epoch_index + 1,
             "optimizer_steps": step,
             "training_loss": train_loss,
+            "focal_loss": total_focal_loss / max(total_seen, 1),
+            "pair_margin_loss": total_pair_margin_loss / max(total_seen, 1),
             "validation_loss": validation_metrics["loss"],
             "validation_accuracy": validation_metrics["accuracy"],
             "validation_macro_f1": validation_metrics["macro_f1"],
@@ -344,6 +488,8 @@ def train_visual_alphabet(
         "validation_history": validation_history,
         "checkpoint_path": str(checkpoint_path.resolve()),
         "dataset": dataset_metadata,
+        "additional_training_dataset": additional_metadata,
+        "auxiliary_leakage_audit": auxiliary_leakage_audit,
         "dataset_fingerprint": fingerprint,
         "training_settings": asdict(settings),
         "device": str(device),

@@ -129,3 +129,8 @@ Evaluation reports accuracy, macro precision/recall/F1, per-class accuracy, clas
 - Tests use tiny generated fixtures only to validate IDX parsing, orientation, data isolation, checkpointing, and model contracts. These fixtures are not training data and do not replace EMNIST.
 
 Results should be recorded only after running full preparation, training, and held-out evaluation. Training accuracy alone is not evidence of successful recognition.
+
+
+## V2 weak-character follow-up
+
+The optional follow-up that adds independently collected handwriting, training-only augmentation, hard-example loss and a new case-confusion evaluation matrix is documented in [`VISUAL_ALPHABET_V2.md`](VISUAL_ALPHABET_V2.md). It preserves the V1 checkpoint and the official EMNIST held-out validation/test splits.
