@@ -39,7 +39,24 @@ The Drive mount gives notebook code access to the user's Drive. Only run noteboo
 
 ## 5. Run training
 
-The notebook runs the smoke config first, then the full config. `--device cuda` explicitly requires GPU use. The full model's default batch size is 32; the notebook uses 64 as a starting point for Colab GPUs. Reduce it to 32 if CUDA memory is insufficient, or cautiously increase it after a successful run.
+The notebook runs the smoke config first, then the full config. `--device cuda` explicitly requires GPU use. The full model config default batch size is 32; omit `--batch-size` to use the config value. Choose an override only after benchmarking the Colab GPU.
+
+The upgraded CLI prints live status updates directly into the Colab cell output. Download reports file transfer and extraction stages; preparation reports image-hash scans, per-split image conversion and manifest writes; inspection reports each checked split; training reports the current epoch/batch, percent complete, running average loss, samples/second, elapsed time and estimated time remaining; validation/evaluation report batch progress; and successful epoch checkpoints are announced with their metrics. The output is flushed as it runs, and the implementation does not require `tqdm`.
+
+For a manual Colab workflow, run these cells in order; progress reporting is built into each command:
+
+```python
+DATA = "/content/nclm/datasets/stage1_phase1_1_visual_alphabet"
+
+!python -m nclm.cli visual-alphabet download --root "$DATA"
+!python -m nclm.cli visual-alphabet prepare --root "$DATA" --validation-ratio 0.1 --seed 20261212
+!python -m nclm.cli visual-alphabet inspect --root "$DATA"
+!python -m nclm.cli visual-alphabet train --config configs/stage1_phase1_1_visual_alphabet_smoke.json --root "$DATA" --device cuda
+!python -m nclm.cli visual-alphabet train --config configs/stage1_phase1_1_visual_alphabet.json --root "$DATA" --device cuda
+!python -m nclm.cli visual-alphabet evaluate --checkpoint artifacts/checkpoints/nclm_stage1_phase1_1_visual_alphabet.pt --root "$DATA" --device cuda
+```
+
+The train command uses the config's batch size when `--batch-size` is omitted.
 
 If a Colab session is interrupted, rerun the setup and data-restore cells, then invoke training with both `--resume CHECKPOINT` and `--checkpoint CHECKPOINT` pointing to the same Drive checkpoint. The training signature ignores the execution device, so a compatible CPU checkpoint can also resume on CUDA. Do not change architecture, dataset, sampling, learning rate, or weight decay when using exact resume.
 

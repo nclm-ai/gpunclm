@@ -283,6 +283,13 @@ def test_visual_training_checkpoint_resume_and_prediction_evaluation(tmp_path: P
     assert evaluation["test"]["sample_count"] == 52
     assert "confusion_matrix" in evaluation["test"]
 
+    progress_output = capsys.readouterr().out
+    assert "[train] Epoch 1/1 started." in progress_output
+    assert "[train/epoch 1/1]" in progress_output
+    assert "[validation/epoch 1]" in progress_output
+    assert "[checkpoint] Epoch 1 saved:" in progress_output
+    assert "[evaluate/test]" in progress_output
+
     # Exercise the public CLI image-prediction path with the trained checkpoint.
     from dataclasses import asdict
     from PIL import Image, ImageDraw

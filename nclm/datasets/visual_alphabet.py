@@ -23,6 +23,8 @@ from collections import Counter, defaultdict
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterator
 
+from nclm.observability.progress import report_progress
+
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -63,6 +65,7 @@ def _download_resumable(url: str, destination: Path, *, retries: int = 4) -> Non
     partial = destination.with_suffix(destination.suffix + ".part")
     last_error: Exception | None = None
     for attempt in range(retries):
+        download_started = time.time()
         offset = partial.stat().st_size if partial.exists() else 0
         headers = {"User-Agent": "NCLM-Phase1.1-dataset-preparer/1.0"}
         if offset:
@@ -78,7 +81,7 @@ def _download_resumable(url: str, destination: Path, *, retries: int = 4) -> Non
                 total_header = response.headers.get("Content-Length")
                 total_size = (int(total_header) + offset) if total_header and total_header.isdigit() else None
                 transferred = offset
-                next_report = transferred + 32 * 1024 * 1024
+                next_report = transferred + 8 * 1024 * 1024
                 with partial.open(mode) as output:
                     while True:
                         block = response.read(1024 * 1024)
@@ -87,14 +90,28 @@ def _download_resumable(url: str, destination: Path, *, retries: int = 4) -> Non
                         output.write(block)
                         transferred += len(block)
                         if transferred >= next_report:
-                            total_text = f" / {total_size / (1024 * 1024):.1f} MiB" if total_size else ""
-                            print(f"Downloaded {transferred / (1024 * 1024):.1f} MiB{total_text}", flush=True)
-                            next_report = transferred + 32 * 1024 * 1024
+                            if total_size:
+                                report_progress(
+                                    f"download/{destination.name}", transferred, total_size,
+                                    started_at=download_started,
+                                    detail=f"{transferred / (1024 * 1024):.1f}/{total_size / (1024 * 1024):.1f} MiB",
+                                )
+                            else:
+                                print(
+                                    f"[download/{destination.name}] {transferred / (1024 * 1024):.1f} MiB received",
+                                    flush=True,
+                                )
+                            next_report = transferred + 8 * 1024 * 1024
                     output.flush()
                     os.fsync(output.fileno())
             if partial.stat().st_size == 0:
                 raise OSError("server returned an empty response")
             partial.replace(destination)
+            print(
+                f"[download/{destination.name}] Complete | size={destination.stat().st_size / (1024 * 1024):.1f} MiB "
+                f"| elapsed={time.time() - download_started:.1f}s",
+                flush=True,
+            )
             return
         except (OSError, urllib.error.URLError, TimeoutError) as exc:
             last_error = exc
@@ -166,14 +183,18 @@ def download_emnist(root: str | Path = DEFAULT_ROOT, *, retries: int = 4) -> dic
     archive_path = raw / "emnist-gzip.zip"
     readme_path = raw / "NIST-EMNIST-Readme.txt"
 
+    print(f"[download] Dataset root: {root.resolve()}", flush=True)
     if not archive_path.is_file():
-        print(f"Downloading official NIST EMNIST archive: {NIST_ARCHIVE_URL}", flush=True)
+        print(f"[download] Starting official NIST EMNIST archive download: {NIST_ARCHIVE_URL}", flush=True)
         _download_resumable(NIST_ARCHIVE_URL, archive_path, retries=retries)
+    else:
+        print(f"[download] Archive already present: {archive_path}", flush=True)
     if not readme_path.is_file():
-        print(f"Downloading official NIST README: {NIST_README_URL}", flush=True)
+        print(f"[download] Starting official NIST README download: {NIST_README_URL}", flush=True)
         _download_resumable(NIST_README_URL, readme_path, retries=retries)
 
     try:
+        print("[download] Validating archive and locating the four ByClass IDX files...", flush=True)
         with zipfile.ZipFile(archive_path) as archive:
             bad_member = archive.testzip()
             if bad_member:
@@ -192,6 +213,7 @@ def download_emnist(root: str | Path = DEFAULT_ROOT, *, retries: int = 4) -> dic
                     raise VisualAlphabetDataError(f"NIST archive is missing {basename}")
                 target = raw / output_name
                 if not target.is_file():
+                    print(f"[download] Extracting {output_name}...", flush=True)
                     partial_target = target.with_suffix(target.suffix + ".part")
                     with archive.open(member) as source, partial_target.open("wb") as output:
                         shutil.copyfileobj(source, output, length=1024 * 1024)
@@ -200,6 +222,8 @@ def download_emnist(root: str | Path = DEFAULT_ROOT, *, retries: int = 4) -> dic
                     # Publish extracted members atomically so an interrupted
                     # extraction cannot be mistaken for a complete gzip file.
                     partial_target.replace(target)
+                else:
+                    print(f"[download] Already extracted: {output_name}", flush=True)
 
             mapping_member = next((name for name in members if PurePosixPath(name).name.lower() in {
                 "emnist-byclass-mapping.txt", "byclass-mapping.txt", "mapping.txt"
@@ -230,6 +254,7 @@ def download_emnist(root: str | Path = DEFAULT_ROOT, *, retries: int = 4) -> dic
     except zipfile.BadZipFile as exc:
         raise VisualAlphabetDataError(f"Downloaded NIST archive is not a valid ZIP: {exc}") from exc
 
+    print("[download] Writing source metadata and class mapping...", flush=True)
     readme_text = readme_path.read_text(encoding="utf-8", errors="replace")
     _json_write(metadata / "class_mapping.json", _mapping_payload(mapping, mapping_source))
     _json_write(metadata / "source_acquisition.json", {
@@ -244,6 +269,7 @@ def download_emnist(root: str | Path = DEFAULT_ROOT, *, retries: int = 4) -> dic
         "license_status": "Not asserted: NIST landing page and Readme must be reviewed for applicable rights; no license is inferred.",
         "downloaded_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     })
+    print("[download] Complete. Raw ByClass files and source metadata are ready.", flush=True)
     return {
         "status": "downloaded",
         "root": str(root.resolve()),
@@ -334,6 +360,10 @@ def _image_hashes(path: Path, labels: np.ndarray, *, progress: bool = False) -> 
     # list. This materially reduces peak memory on Android/Termux.
     groups: dict[bytes, int | list[int]] = {}
     seen = 0
+    total_images = _idx_image_header(path)[0]
+    started_at = time.time()
+    next_report = 50000
+    print(f"[prepare/hash] Scanning {path.name}: {total_images:,} images", flush=True)
     for start, images in _iter_upright_idx_images(path):
         for offset, image in enumerate(images):
             source_index = start + offset
@@ -347,8 +377,10 @@ def _image_hashes(path: Path, labels: np.ndarray, *, progress: bool = False) -> 
                 else:
                     previous.append(source_index)
         seen = start + len(images)
-        if progress and seen and seen % 50000 < len(images):
-            print(f"Hashed {seen:,} images from {path.name}", flush=True)
+        if progress and (seen >= next_report or seen >= total_images):
+            report_progress(f"prepare/hash {path.name}", seen, total_images, started_at=started_at,
+                            detail=f"{len(groups):,} unique image hashes")
+            next_report = seen + 50000
     return groups
 
 
@@ -425,6 +457,7 @@ def _prepare_one_split(
     *, source_images: Path, labels: np.ndarray, selected_indices: np.ndarray,
     image_output: Path, label_output: Path, source_indices_output: Path,
     raw_to_output: np.ndarray,
+    progress_label: str = "prepare/images",
 ) -> None:
     count, rows, columns = _idx_image_header(source_images)
     if labels.size != count:
@@ -438,6 +471,10 @@ def _prepare_one_split(
     np.save(label_output, label_class_values)
     np.save(source_indices_output, selected_indices.astype(np.int64))
     written = 0
+    source_count = count
+    started_at = time.time()
+    next_report = max(1, source_count // 20)
+    print(f"[{progress_label}] Writing {len(selected_indices):,} selected images from {source_count:,} source images...", flush=True)
     for start, images in _iter_upright_idx_images(source_images):
         end = start + len(images)
         local_output = raw_to_output[start:end]
@@ -445,6 +482,11 @@ def _prepare_one_split(
         if keep_offsets.size:
             image_mm[local_output[keep_offsets]] = images[keep_offsets]
             written += int(keep_offsets.size)
+        processed = min(end, source_count)
+        if processed >= next_report or processed >= source_count:
+            report_progress(progress_label, processed, source_count, started_at=started_at,
+                            detail=f"{written:,} selected images written")
+            next_report = processed + max(1, source_count // 20)
     image_mm.flush()
     del image_mm
     if written != len(selected_indices):
@@ -457,6 +499,10 @@ def _write_manifest(
 ) -> dict[str, int]:
     counts: Counter[str] = Counter()
     path.parent.mkdir(parents=True, exist_ok=True)
+    started_at = time.time()
+    total_records = len(labels)
+    next_report = max(1, total_records // 10)
+    print(f"[prepare/manifest] Writing {split} manifest ({total_records:,} records)...", flush=True)
     with path.open("w", encoding="utf-8") as stream:
         for output_index, (class_index, source_index) in enumerate(zip(labels, source_indices)):
             character = CLASS_CHARS[int(class_index)]
@@ -485,6 +531,11 @@ def _write_manifest(
             }
             stream.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
             counts[character] += 1
+            progress_index = output_index + 1
+            if progress_index >= next_report or progress_index == total_records:
+                report_progress(f"prepare/manifest {split}", progress_index, total_records,
+                                started_at=started_at)
+                next_report = progress_index + max(1, total_records // 10)
     return dict(counts)
 
 
@@ -539,6 +590,7 @@ def prepare_emnist(
     metadata = root / "metadata"
     for directory in (processed, manifests, metadata):
         directory.mkdir(parents=True, exist_ok=True)
+    print(f"[prepare] Starting EMNIST ByClass preparation at {root.resolve()}", flush=True)
     if not 0.0 < validation_ratio < 1.0:
         raise ValueError("validation_ratio must be between 0 and 1")
     mapping, mapping_data = _load_mapping(root)
@@ -550,6 +602,7 @@ def prepare_emnist(
         if not file_path.is_file():
             raise FileNotFoundError(f"Required raw EMNIST file is missing: {file_path}; run dataset download")
 
+    print("[prepare] Reading and validating IDX headers and labels...", flush=True)
     train_labels = _read_idx_labels(train_labels_path)
     test_labels = _read_idx_labels(test_labels_path)
     if _idx_image_header(train_images)[0] != train_labels.size:
@@ -562,6 +615,7 @@ def prepare_emnist(
     print("Checking exact-image duplicates and building leakage-safe split groups...", flush=True)
     train_groups = _image_hashes(train_images, train_labels, progress=True)
     test_groups = _image_hashes(test_images, test_labels, progress=True)
+    print("[prepare] Removing train/test duplicates and choosing a leakage-safe validation split...", flush=True)
     train_unique_hash_count = len(train_groups)
     test_unique_hash_count = len(test_groups)
     train_duplicate_extra_count = sum(_group_size(value) - 1 for value in train_groups.values())
@@ -603,6 +657,7 @@ def prepare_emnist(
     ]
     split_counts: dict[str, dict[str, int]] = {}
     split_arrays: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    print("[prepare] Writing processed image arrays for train, validation and test...", flush=True)
     for split_name, source_image_path, labels, selected, source_split in split_specs:
         raw_to_output = np.full(labels.size, -1, dtype=np.int64)
         raw_to_output[selected] = np.arange(selected.size, dtype=np.int64)
@@ -617,6 +672,7 @@ def prepare_emnist(
             label_output=labels_out,
             source_indices_output=source_indices_out,
             raw_to_output=raw_to_output,
+            progress_label=f"prepare/images {split_name}",
         )
         class_indices = np.where(labels[selected] < 36, labels[selected] - 10, labels[selected] - 36 + 26).astype(np.uint8)
         if np.any(class_indices > 51):
@@ -679,9 +735,11 @@ def prepare_emnist(
     }
     _json_write(metadata / "class_counts.json", split_counts)
     _json_write(metadata / "dataset_report.json", report)
+    print("[prepare] Generating alphabet preview sheet...", flush=True)
     preview_path = _preview_sheet(root)
     report["preview_path"] = str(preview_path.relative_to(root))
     _json_write(metadata / "dataset_report.json", report)
+    print("[prepare] Complete. Manifests, arrays, class counts and preview are ready.", flush=True)
     return report
 
 
@@ -690,12 +748,17 @@ def inspect_dataset(root: str | Path = DEFAULT_ROOT) -> dict[str, Any]:
     report_path = root / "metadata" / "dataset_report.json"
     if not report_path.is_file():
         raise FileNotFoundError("Dataset report not found; run visual-alphabet prepare first")
+    print(f"[inspect] Validating prepared dataset at {root.resolve()}...", flush=True)
     report = json.loads(report_path.read_text(encoding="utf-8"))
     for split in ("train", "validation", "test"):
+        print(f"[inspect] Checking {split} manifest...", flush=True)
         manifest = root / "manifests" / f"{split}.jsonl"
         if not manifest.is_file():
             raise VisualAlphabetDataError(f"Missing manifest: {manifest}")
         count = 0
+        expected = int(report["class_count_by_split"][split])
+        inspect_started = time.time()
+        next_report = 50000
         with manifest.open(encoding="utf-8") as stream:
             for line_number, line in enumerate(stream, start=1):
                 if not line.strip():
@@ -704,9 +767,13 @@ def inspect_dataset(root: str | Path = DEFAULT_ROOT) -> dict[str, Any]:
                 if record.get("split") != split or record.get("character") not in CLASS_CHARS:
                     raise VisualAlphabetDataError(f"Invalid record at {manifest}:{line_number}")
                 count += 1
-        expected = int(report["class_count_by_split"][split])
+                if count >= next_report or count == expected:
+                    report_progress(f"inspect/{split}", count, expected, started_at=inspect_started)
+                    next_report = count + 50000
         if count != expected:
             raise VisualAlphabetDataError(f"Manifest count mismatch for {split}: {count} != {expected}")
+        print(f"[inspect] {split}: valid ({count:,} records)", flush=True)
+    print("[inspect] Complete. All split manifests match the prepared dataset report.", flush=True)
     return report
 
 

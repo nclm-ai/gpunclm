@@ -476,17 +476,20 @@ def _load_visual_alphabet_config(config_path):
 
 def _cmd_visual_alphabet_download(args):
     from nclm.datasets.visual_alphabet import download_emnist
+    print("[visual-alphabet] Download command started.", flush=True)
     print(json.dumps(download_emnist(args.root, retries=args.retries), indent=2, ensure_ascii=False))
 
 
 def _cmd_visual_alphabet_prepare(args):
     from nclm.datasets.visual_alphabet import prepare_emnist
+    print("[visual-alphabet] Prepare command started.", flush=True)
     report = prepare_emnist(args.root, validation_ratio=args.validation_ratio, seed=args.seed)
     print(json.dumps(report, indent=2, ensure_ascii=False))
 
 
 def _cmd_visual_alphabet_inspect(args):
     from nclm.datasets.visual_alphabet import inspect_dataset
+    print("[visual-alphabet] Inspect command started.", flush=True)
     print(json.dumps(inspect_dataset(args.root), indent=2, ensure_ascii=False))
 
 
@@ -512,6 +515,11 @@ def _cmd_visual_alphabet_train(args):
     )
     dataset_root = args.root or payload.get("dataset", {}).get("root", "datasets/stage1_phase1_1_visual_alphabet")
     checkpoint = args.checkpoint or payload.get("checkpoint", {}).get("path", "artifacts/checkpoints/nclm_stage1_phase1_1_visual_alphabet.pt")
+    print(
+        f"[visual-alphabet] Train command started | config={args.config} | root={dataset_root} "
+        f"| checkpoint={checkpoint}",
+        flush=True,
+    )
     # Seed before model construction so initial visual weights as well as
     # sampling and dropout are reproducible from the configuration.
     seed_visual_training(settings.seed)
@@ -530,6 +538,7 @@ def _cmd_visual_alphabet_train(args):
 
 
 def _cmd_visual_alphabet_evaluate(args):
+    print(f"[visual-alphabet] Evaluate command started | checkpoint={args.checkpoint}", flush=True)
     from nclm.neural.transformer import NCLMUnifiedTransformer
     from nclm.training.visual_alphabet import evaluate_visual_alphabet_checkpoint
 
@@ -548,6 +557,7 @@ def _cmd_visual_alphabet_evaluate(args):
 
 
 def _cmd_visual_alphabet_predict(args):
+    print(f"[visual-alphabet] Predict command started | image={args.image}", flush=True)
     import torch
     from PIL import Image, ImageOps
     from nclm.checkpoints.manager import load_model_weights

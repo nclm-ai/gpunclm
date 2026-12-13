@@ -105,6 +105,8 @@ python -m nclm.cli visual-alphabet train \
 
 Training supports CPU and CUDA. The configuration value `device: "auto"` selects CUDA when PyTorch reports it available and otherwise uses CPU; pass `--device cuda` to require a GPU. The trainer moves the model and batches to the selected device, validates after each epoch, emits JSONL events, and saves through the shared integrity-checked checkpoint manager. Checkpoints can be resumed on CPU or CUDA, including a CPU-saved checkpoint resumed on a GPU; CUDA RNG state is stored when available. Moving devices may change floating-point results and is not guaranteed to be bit-identical. Existing output checkpoints are not overwritten; choose another output path or resume the existing run. A large job is never started automatically by installation or tests.
 
+Long-running CLI operations print progress to standard output (with flushing so notebook cells show updates while commands run). Training progress includes current epoch and batch, percentage complete, average loss, sample throughput, elapsed time and ETA. Dataset download/preparation, manifest validation, validation evaluation, held-out evaluation and checkpoint saves also announce their current stage. This uses the Python standard library and adds no progress-bar dependency.
+
 ## Evaluation and prediction
 
 ```bash

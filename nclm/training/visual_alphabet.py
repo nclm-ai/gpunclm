@@ -19,6 +19,7 @@ from nclm.datasets.visual_alphabet import CLASS_CHARS, DEFAULT_ROOT, inspect_dat
 from nclm.evaluation.visual_alphabet import evaluate_visual_model
 from nclm.neural.tokenizer import ByteTokenizer
 from nclm.neural.transformer import NCLMUnifiedTransformer, TransformerConfig
+from nclm.observability.progress import report_progress
 from nclm.training.visual_alphabet_data import (
     VisualAlphabetDataset, balanced_sample_weights, load_visual_alphabet_dataset,
 )
@@ -161,8 +162,16 @@ def train_visual_alphabet(
         raise ValueError("--resume and --initialize-from cannot be used together")
     if checkpoint_path.exists() and resume_from is None:
         raise FileExistsError(f"Refusing to overwrite existing checkpoint: {checkpoint_path}")
+    print(f"[train] Device requested: {settings.device}", flush=True)
+    print(f"[train] Loading train and validation datasets from {root.resolve()}...", flush=True)
+    data_started = time.time()
     train_data = load_visual_alphabet_dataset(root, "train")
     validation_data = load_visual_alphabet_dataset(root, "validation")
+    print(
+        f"[train] Dataset loaded: train={len(train_data):,} samples, "
+        f"validation={len(validation_data):,} samples | elapsed={time.time() - data_started:.1f}s",
+        flush=True,
+    )
     train_data.limit_per_class(settings.max_train_samples_per_class, seed=settings.seed)
     validation_data.limit_per_class(settings.max_validation_samples_per_class, seed=settings.seed + 1)
     if set(train_data.labels) != set(range(52)) or set(validation_data.labels) != set(range(52)):
@@ -179,6 +188,12 @@ def train_visual_alphabet(
     # Move the model before creating/loading optimizer state. This is important
     # when resuming a CPU-saved checkpoint on CUDA.
     model.to(device)
+    device_name = torch.cuda.get_device_name(device) if device.type == "cuda" else "CPU"
+    print(
+        f"[train] Model ready | device={device} ({device_name}) | batch_size={settings.batch_size} "
+        f"| epochs={settings.epochs} | parameters={model.parameter_count:,}",
+        flush=True,
+    )
     optimizer = torch.optim.AdamW(model.all_parameters(), lr=settings.learning_rate, weight_decay=settings.weight_decay)
     step = 0
     start_epoch = 0
@@ -186,6 +201,7 @@ def train_visual_alphabet(
     validation_history: list[dict[str, Any]] = []
 
     if initialize_from:
+        print(f"[train] Initializing model weights from {initialize_from}...", flush=True)
         load_model_weights(
             initialize_from,
             model=model,
@@ -193,6 +209,7 @@ def train_visual_alphabet(
             expected_tokenizer_config=tokenizer_config,
         )
     if resume_from:
+        print(f"[train] Resuming optimizer/model state from {resume_from}...", flush=True)
         restored = load_checkpoint(
             resume_from,
             model=model,
@@ -210,6 +227,7 @@ def train_visual_alphabet(
         validation_history = list(restored.get("validation_history", []))
         if start_epoch >= settings.epochs:
             raise ValueError("configured epochs must be greater than the completed checkpoint epoch")
+        print(f"[train] Resume point: completed_epochs={start_epoch}, global_step={step:,}", flush=True)
     else:
         seed_visual_training(settings.seed)
 
@@ -223,11 +241,22 @@ def train_visual_alphabet(
             with log_file.open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(event, ensure_ascii=False) + "\n")
 
+    total_batches = math.ceil(len(train_data) / settings.batch_size)
+    progress_every = max(1, total_batches // 20)
+    print(f"[train] Starting training: {settings.epochs - start_epoch} epoch(s), about {total_batches:,} batches per epoch.", flush=True)
     for epoch_index in range(start_epoch, settings.epochs):
         model.train()
         total_loss = 0.0
         total_seen = 0
-        for images, labels in _training_batches(train_data, settings):
+        epoch_started = time.time()
+        print(f"[train] Epoch {epoch_index + 1}/{settings.epochs} started.", flush=True)
+        for batch_index, (images, labels) in enumerate(_training_batches(train_data, settings), start=1):
+            if batch_index == 1 or (batch_index - 1) % progress_every == 0:
+                print(
+                    f"[train] Epoch {epoch_index + 1}/{settings.epochs}: "
+                    f"running batch {batch_index:,}/{total_batches:,} (forward/backward/update)...",
+                    flush=True,
+                )
             images = images.to(device=device, non_blocking=device.type == "cuda")
             labels = labels.to(device=device, non_blocking=device.type == "cuda")
             optimizer.zero_grad(set_to_none=True)
@@ -240,11 +269,26 @@ def train_visual_alphabet(
             total_loss += float(loss.item()) * batch_count
             total_seen += batch_count
             step += 1
+            if batch_index == 1 or batch_index % progress_every == 0 or batch_index == total_batches:
+                average_loss = total_loss / max(total_seen, 1)
+                samples_per_second = total_seen / max(time.time() - epoch_started, 1e-9)
+                report_progress(
+                    f"train/epoch {epoch_index + 1}/{settings.epochs}",
+                    batch_index,
+                    total_batches,
+                    started_at=epoch_started,
+                    detail=f"loss={average_loss:.5f} | samples={total_seen:,} | {samples_per_second:.1f} samples/s",
+                )
         train_loss = total_loss / max(total_seen, 1)
+        print(f"[train] Epoch {epoch_index + 1}: training pass complete; starting validation...", flush=True)
         validation_metrics = evaluate_visual_model(
             model,
-            torch.utils.data.DataLoader(validation_data, batch_size=settings.batch_size, shuffle=False, num_workers=0),
+            torch.utils.data.DataLoader(
+                validation_data, batch_size=settings.batch_size, shuffle=False,
+                num_workers=0, pin_memory=device.type == "cuda",
+            ),
             device=str(device),
+            progress_label=f"validation/epoch {epoch_index + 1}",
         )
         training_history.append({"epoch": epoch_index + 1, "step": step, "loss": train_loss, "samples_seen": total_seen})
         validation_metrics["epoch"] = epoch_index + 1
@@ -263,6 +307,12 @@ def train_visual_alphabet(
             training_history=training_history,
             validation_history=validation_history,
         )
+        print(
+            f"[checkpoint] Epoch {epoch_index + 1} saved: {checkpoint_path} "
+            f"| train_loss={train_loss:.5f} | val_loss={validation_metrics['loss']:.5f} "
+            f"| val_accuracy={validation_metrics['accuracy']:.4f}",
+            flush=True,
+        )
         emit({
             "event": "visual_alphabet_epoch_completed",
             "timestamp": time.time(),
@@ -275,6 +325,11 @@ def train_visual_alphabet(
             "checkpoint": str(checkpoint_path),
         })
 
+    print(
+        f"[train] Training complete | epochs={settings.epochs} | optimizer_steps={step:,} "
+        f"| elapsed={time.time() - started:.1f}s",
+        flush=True,
+    )
     return {
         "status": "completed",
         "model_lineage": model.config.model_lineage,
@@ -319,12 +374,20 @@ def evaluate_visual_alphabet_checkpoint(
     model.to(target_device)
     results = {}
     for split in ("validation", "test"):
+        print(f"[evaluate] Loading {split} split...", flush=True)
         dataset = load_visual_alphabet_dataset(root, split)
         loader = torch.utils.data.DataLoader(
             dataset, batch_size=batch_size, shuffle=False, num_workers=0,
             pin_memory=target_device.type == "cuda",
         )
-        results[split] = evaluate_visual_model(model, loader, device=str(target_device))
+        results[split] = evaluate_visual_model(
+            model, loader, device=str(target_device), progress_label=f"evaluate/{split}"
+        )
+        print(
+            f"[evaluate] {split} complete | samples={results[split]['sample_count']:,} "
+            f"| accuracy={results[split]['accuracy']:.4f} | macro_f1={results[split]['macro_f1']:.4f}",
+            flush=True,
+        )
     return {
         "task": "stage1_phase1_1_visual_alphabet",
         "model_lineage": model.config.model_lineage,

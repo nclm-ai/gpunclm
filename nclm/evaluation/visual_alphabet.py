@@ -7,6 +7,8 @@ import torch
 import torch.nn.functional as F
 
 from nclm.datasets.visual_alphabet import CLASS_CHARS, CLASS_LABELS
+from nclm.observability.progress import report_progress
+import time
 
 
 DISTINCTION_PAIRS = (("O", "o"), ("C", "c"), ("S", "s"), ("P", "p"),
@@ -76,7 +78,9 @@ def classification_metrics(
     return result
 
 
-def evaluate_visual_model(model, data_loader, *, device: str = "cpu") -> dict[str, Any]:
+def evaluate_visual_model(
+    model, data_loader, *, device: str = "cpu", progress_label: str | None = None
+) -> dict[str, Any]:
     if len(data_loader.dataset) <= 0:
         raise ValueError("evaluation dataset cannot be empty")
     was_training = model.training
@@ -85,9 +89,14 @@ def evaluate_visual_model(model, data_loader, *, device: str = "cpu") -> dict[st
     predictions: list[int] = []
     loss_sum = 0.0
     sample_count = 0
+    started_at = time.time()
+    total_batches = len(data_loader)
+    progress_every = max(1, total_batches // 10)
+    if progress_label:
+        print(f"[{progress_label}] Starting evaluation: {len(data_loader.dataset):,} samples, {total_batches:,} batches...", flush=True)
     try:
         with torch.no_grad():
-            for images, labels in data_loader:
+            for batch_index, (images, labels) in enumerate(data_loader, start=1):
                 non_blocking = str(device).startswith("cuda")
                 images = images.to(device=device, non_blocking=non_blocking)
                 labels = labels.to(device=device, dtype=torch.long, non_blocking=non_blocking)
@@ -96,6 +105,13 @@ def evaluate_visual_model(model, data_loader, *, device: str = "cpu") -> dict[st
                 sample_count += int(labels.numel())
                 targets.extend(labels.cpu().tolist())
                 predictions.extend(logits.argmax(dim=-1).cpu().tolist())
+                if progress_label and (
+                    batch_index == 1 or batch_index % progress_every == 0 or batch_index == total_batches
+                ):
+                    report_progress(
+                        progress_label, batch_index, total_batches, started_at=started_at,
+                        detail=f"{sample_count:,} samples evaluated",
+                    )
     finally:
         model.train(was_training)
     return classification_metrics(targets, predictions, loss=loss_sum / sample_count)
