@@ -1,0 +1,59 @@
+# Generated Stage A outputs                                   
+/artifacts/*
+!/artifacts/.gitkeep
+/datasets/generated/
+/datasets/local/
+/datasets/private/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd                                                         
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables and secrets
+.env
+.env.*                                                        
+!.env.example
+
+# Testing and coverage
+.pytest_cache/                                                
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Logs
+logs/*
+!logs/.gitkeep
+
+
+# Model checkpoints
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Phase 1.1 real EMNIST data and generated manifests / memory-mapped arrays
+/datasets/stage1_phase1_1_visual_alphabet/raw/*
+!/datasets/stage1_phase1_1_visual_alphabet/raw/.gitkeep
+/datasets/stage1_phase1_1_visual_alphabet/processed/*
+!/datasets/stage1_phase1_1_visual_alphabet/processed/.gitkeep
+/datasets/stage1_phase1_1_visual_alphabet/manifests/*
+!/datasets/stage1_phase1_1_visual_alphabet/manifests/.gitkeep
+/datasets/stage1_phase1_1_visual_alphabet/previews/*
+!/datasets/stage1_phase1_1_visual_alphabet/previews/.gitkeep
+/datasets/stage1_phase1_1_visual_alphabet/metadata/dataset_report.json
+/datasets/stage1_phase1_1_visual_alphabet/metadata/class_counts.json
+/datasets/stage1_phase1_1_visual_alphabet/metadata/source_acquisition.json

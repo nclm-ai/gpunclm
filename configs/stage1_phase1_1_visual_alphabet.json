@@ -1,0 +1,502 @@
+{
+  "task": "stage1_phase1_1_visual_alphabet",
+  "phase": "Stage 1 — English Language Foundation / Phase 1.1 — Visual Alphabet Recognition",
+  "dataset": {
+    "root": "datasets/stage1_phase1_1_visual_alphabet",
+    "source_dataset": "EMNIST_ByClass",
+    "source_url": "https://www.nist.gov/itl/products-and-services/emnist-dataset",
+    "dataset_version": "EMNIST_ByClass_NIST_binary",
+    "visual_domain": "handwritten",
+    "image_dimensions": [
+      28,
+      28
+    ],
+    "train_manifest": "manifests/train.jsonl",
+    "validation_manifest": "manifests/validation.jsonl",
+    "test_manifest": "manifests/test.jsonl",
+    "validation_ratio": 0.1,
+    "preserve_official_test_split": true
+  },
+  "classes": [
+    {
+      "class_index": 0,
+      "character": "A",
+      "class_label": "uppercase_A",
+      "character_case": "uppercase",
+      "alphabet_position": 1
+    },
+    {
+      "class_index": 1,
+      "character": "B",
+      "class_label": "uppercase_B",
+      "character_case": "uppercase",
+      "alphabet_position": 2
+    },
+    {
+      "class_index": 2,
+      "character": "C",
+      "class_label": "uppercase_C",
+      "character_case": "uppercase",
+      "alphabet_position": 3
+    },
+    {
+      "class_index": 3,
+      "character": "D",
+      "class_label": "uppercase_D",
+      "character_case": "uppercase",
+      "alphabet_position": 4
+    },
+    {
+      "class_index": 4,
+      "character": "E",
+      "class_label": "uppercase_E",
+      "character_case": "uppercase",
+      "alphabet_position": 5
+    },
+    {
+      "class_index": 5,
+      "character": "F",
+      "class_label": "uppercase_F",
+      "character_case": "uppercase",
+      "alphabet_position": 6
+    },
+    {
+      "class_index": 6,
+      "character": "G",
+      "class_label": "uppercase_G",
+      "character_case": "uppercase",
+      "alphabet_position": 7
+    },
+    {
+      "class_index": 7,
+      "character": "H",
+      "class_label": "uppercase_H",
+      "character_case": "uppercase",
+      "alphabet_position": 8
+    },
+    {
+      "class_index": 8,
+      "character": "I",
+      "class_label": "uppercase_I",
+      "character_case": "uppercase",
+      "alphabet_position": 9
+    },
+    {
+      "class_index": 9,
+      "character": "J",
+      "class_label": "uppercase_J",
+      "character_case": "uppercase",
+      "alphabet_position": 10
+    },
+    {
+      "class_index": 10,
+      "character": "K",
+      "class_label": "uppercase_K",
+      "character_case": "uppercase",
+      "alphabet_position": 11
+    },
+    {
+      "class_index": 11,
+      "character": "L",
+      "class_label": "uppercase_L",
+      "character_case": "uppercase",
+      "alphabet_position": 12
+    },
+    {
+      "class_index": 12,
+      "character": "M",
+      "class_label": "uppercase_M",
+      "character_case": "uppercase",
+      "alphabet_position": 13
+    },
+    {
+      "class_index": 13,
+      "character": "N",
+      "class_label": "uppercase_N",
+      "character_case": "uppercase",
+      "alphabet_position": 14
+    },
+    {
+      "class_index": 14,
+      "character": "O",
+      "class_label": "uppercase_O",
+      "character_case": "uppercase",
+      "alphabet_position": 15
+    },
+    {
+      "class_index": 15,
+      "character": "P",
+      "class_label": "uppercase_P",
+      "character_case": "uppercase",
+      "alphabet_position": 16
+    },
+    {
+      "class_index": 16,
+      "character": "Q",
+      "class_label": "uppercase_Q",
+      "character_case": "uppercase",
+      "alphabet_position": 17
+    },
+    {
+      "class_index": 17,
+      "character": "R",
+      "class_label": "uppercase_R",
+      "character_case": "uppercase",
+      "alphabet_position": 18
+    },
+    {
+      "class_index": 18,
+      "character": "S",
+      "class_label": "uppercase_S",
+      "character_case": "uppercase",
+      "alphabet_position": 19
+    },
+    {
+      "class_index": 19,
+      "character": "T",
+      "class_label": "uppercase_T",
+      "character_case": "uppercase",
+      "alphabet_position": 20
+    },
+    {
+      "class_index": 20,
+      "character": "U",
+      "class_label": "uppercase_U",
+      "character_case": "uppercase",
+      "alphabet_position": 21
+    },
+    {
+      "class_index": 21,
+      "character": "V",
+      "class_label": "uppercase_V",
+      "character_case": "uppercase",
+      "alphabet_position": 22
+    },
+    {
+      "class_index": 22,
+      "character": "W",
+      "class_label": "uppercase_W",
+      "character_case": "uppercase",
+      "alphabet_position": 23
+    },
+    {
+      "class_index": 23,
+      "character": "X",
+      "class_label": "uppercase_X",
+      "character_case": "uppercase",
+      "alphabet_position": 24
+    },
+    {
+      "class_index": 24,
+      "character": "Y",
+      "class_label": "uppercase_Y",
+      "character_case": "uppercase",
+      "alphabet_position": 25
+    },
+    {
+      "class_index": 25,
+      "character": "Z",
+      "class_label": "uppercase_Z",
+      "character_case": "uppercase",
+      "alphabet_position": 26
+    },
+    {
+      "class_index": 26,
+      "character": "a",
+      "class_label": "lowercase_a",
+      "character_case": "lowercase",
+      "alphabet_position": 1
+    },
+    {
+      "class_index": 27,
+      "character": "b",
+      "class_label": "lowercase_b",
+      "character_case": "lowercase",
+      "alphabet_position": 2
+    },
+    {
+      "class_index": 28,
+      "character": "c",
+      "class_label": "lowercase_c",
+      "character_case": "lowercase",
+      "alphabet_position": 3
+    },
+    {
+      "class_index": 29,
+      "character": "d",
+      "class_label": "lowercase_d",
+      "character_case": "lowercase",
+      "alphabet_position": 4
+    },
+    {
+      "class_index": 30,
+      "character": "e",
+      "class_label": "lowercase_e",
+      "character_case": "lowercase",
+      "alphabet_position": 5
+    },
+    {
+      "class_index": 31,
+      "character": "f",
+      "class_label": "lowercase_f",
+      "character_case": "lowercase",
+      "alphabet_position": 6
+    },
+    {
+      "class_index": 32,
+      "character": "g",
+      "class_label": "lowercase_g",
+      "character_case": "lowercase",
+      "alphabet_position": 7
+    },
+    {
+      "class_index": 33,
+      "character": "h",
+      "class_label": "lowercase_h",
+      "character_case": "lowercase",
+      "alphabet_position": 8
+    },
+    {
+      "class_index": 34,
+      "character": "i",
+      "class_label": "lowercase_i",
+      "character_case": "lowercase",
+      "alphabet_position": 9
+    },
+    {
+      "class_index": 35,
+      "character": "j",
+      "class_label": "lowercase_j",
+      "character_case": "lowercase",
+      "alphabet_position": 10
+    },
+    {
+      "class_index": 36,
+      "character": "k",
+      "class_label": "lowercase_k",
+      "character_case": "lowercase",
+      "alphabet_position": 11
+    },
+    {
+      "class_index": 37,
+      "character": "l",
+      "class_label": "lowercase_l",
+      "character_case": "lowercase",
+      "alphabet_position": 12
+    },
+    {
+      "class_index": 38,
+      "character": "m",
+      "class_label": "lowercase_m",
+      "character_case": "lowercase",
+      "alphabet_position": 13
+    },
+    {
+      "class_index": 39,
+      "character": "n",
+      "class_label": "lowercase_n",
+      "character_case": "lowercase",
+      "alphabet_position": 14
+    },
+    {
+      "class_index": 40,
+      "character": "o",
+      "class_label": "lowercase_o",
+      "character_case": "lowercase",
+      "alphabet_position": 15
+    },
+    {
+      "class_index": 41,
+      "character": "p",
+      "class_label": "lowercase_p",
+      "character_case": "lowercase",
+      "alphabet_position": 16
+    },
+    {
+      "class_index": 42,
+      "character": "q",
+      "class_label": "lowercase_q",
+      "character_case": "lowercase",
+      "alphabet_position": 17
+    },
+    {
+      "class_index": 43,
+      "character": "r",
+      "class_label": "lowercase_r",
+      "character_case": "lowercase",
+      "alphabet_position": 18
+    },
+    {
+      "class_index": 44,
+      "character": "s",
+      "class_label": "lowercase_s",
+      "character_case": "lowercase",
+      "alphabet_position": 19
+    },
+    {
+      "class_index": 45,
+      "character": "t",
+      "class_label": "lowercase_t",
+      "character_case": "lowercase",
+      "alphabet_position": 20
+    },
+    {
+      "class_index": 46,
+      "character": "u",
+      "class_label": "lowercase_u",
+      "character_case": "lowercase",
+      "alphabet_position": 21
+    },
+    {
+      "class_index": 47,
+      "character": "v",
+      "class_label": "lowercase_v",
+      "character_case": "lowercase",
+      "alphabet_position": 22
+    },
+    {
+      "class_index": 48,
+      "character": "w",
+      "class_label": "lowercase_w",
+      "character_case": "lowercase",
+      "alphabet_position": 23
+    },
+    {
+      "class_index": 49,
+      "character": "x",
+      "class_label": "lowercase_x",
+      "character_case": "lowercase",
+      "alphabet_position": 24
+    },
+    {
+      "class_index": 50,
+      "character": "y",
+      "class_label": "lowercase_y",
+      "character_case": "lowercase",
+      "alphabet_position": 25
+    },
+    {
+      "class_index": 51,
+      "character": "z",
+      "class_label": "lowercase_z",
+      "character_case": "lowercase",
+      "alphabet_position": 26
+    }
+  ],
+  "emnist_byclass_alphabet_raw_labels": {
+    "uppercase": {
+      "A": 10,
+      "Z": 35
+    },
+    "lowercase": {
+      "a": 36,
+      "z": 61
+    },
+    "ignored_numeric_labels": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ]
+  },
+  "preprocessing": {
+    "grayscale": true,
+    "orientation": "transpose_each_emnist_image_once",
+    "normalization": "float32 pixel values in [0,1] via pixel/255.0",
+    "dark_ink_value": 0.0,
+    "background_value": 1.0,
+    "image_dimensions": [
+      28,
+      28
+    ]
+  },
+  "evaluation": {
+    "batch_size": 128,
+    "report": "artifacts/evaluations/stage1_phase1_1_visual_alphabet.json",
+    "metrics": [
+      "accuracy",
+      "macro_precision",
+      "macro_recall",
+      "macro_f1",
+      "per_class_accuracy",
+      "confusion_matrix",
+      "class_distribution",
+      "validation_loss",
+      "test_loss"
+    ],
+    "distinction_pairs": [
+      [
+        "O",
+        "o"
+      ],
+      [
+        "C",
+        "c"
+      ],
+      [
+        "S",
+        "s"
+      ],
+      [
+        "P",
+        "p"
+      ],
+      [
+        "W",
+        "w"
+      ],
+      [
+        "X",
+        "x"
+      ],
+      [
+        "I",
+        "l"
+      ]
+    ],
+    "device": "auto"
+  },
+  "checkpoint": {
+    "path": "artifacts/checkpoints/nclm_stage1_phase1_1_visual_alphabet.pt",
+    "lineage": "nclm_unified",
+    "save_every_epoch": true
+  },
+  "logging": {
+    "path": "logs/stage1_phase1_1_visual_alphabet.jsonl"
+  },
+  "model": {
+    "vocab_size": 259,
+    "hidden_size": 128,
+    "num_layers": 4,
+    "num_attention_heads": 4,
+    "head_dimension": 32,
+    "feed_forward_hidden_size": 512,
+    "context_length": 128,
+    "modality_embedding_count": 4,
+    "dropout": 0.1,
+    "rms_norm_eps": 1e-06,
+    "rope_theta": 10000.0,
+    "pad_token_id": 256,
+    "architecture_version": "0.2.0",
+    "model_lineage": "nclm_unified"
+  },
+  "training": {
+    "batch_size": 32,
+    "learning_rate": 0.0003,
+    "weight_decay": 0.01,
+    "epochs": 10,
+    "seed": 20261212,
+    "balanced_sampling": true,
+    "num_workers": 0,
+    "device": "auto",
+    "report": "artifacts/training/stage1_phase1_1_visual_alphabet.json",
+    "max_train_samples_per_class": null,
+    "max_validation_samples_per_class": null
+  }
+}
