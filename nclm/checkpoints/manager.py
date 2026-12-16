@@ -78,6 +78,7 @@ def _read_payload(path: str | Path) -> tuple[dict[str, Any], str]:
         raise CheckpointError(
             f"Unsupported checkpoint format version: {payload.get('format_version')}"
         )
+    _validate_payload_schema(payload)
     return payload, actual_digest
 
 
@@ -127,6 +128,69 @@ def _validate_progress(progress: Mapping[str, Any]) -> dict[str, int]:
     return result
 
 
+def _validate_payload_schema(payload: Mapping[str, Any]) -> None:
+    """Reject incomplete or malformed payloads before inspection or restore."""
+    required = {
+        "format_version", "created_at", "model_lineage", "architecture_version",
+        "parameter_count", "total_parameter_count", "model_config",
+        "tokenizer_config", "dataset_fingerprint", "training_signature",
+        "model_state", "optimizer_state", "progress", "scheduler_state",
+        "training_history", "validation_history", "rng_state",
+    }
+    missing = sorted(required.difference(payload.keys()))
+    if missing:
+        raise CheckpointError(
+            "Checkpoint schema is incomplete; missing fields: " + ", ".join(missing)
+        )
+
+    for field in ("created_at", "model_lineage", "architecture_version"):
+        if not isinstance(payload[field], str) or not payload[field].strip():
+            raise CheckpointError(f"Checkpoint field '{field}' must be a non-empty string")
+
+    for field in ("parameter_count", "total_parameter_count"):
+        value = payload[field]
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise CheckpointError(f"Checkpoint field '{field}' must be a positive integer")
+
+    for field in ("model_config", "tokenizer_config", "training_signature", "scheduler_state", "optimizer_state"):
+        if not isinstance(payload[field], dict):
+            raise CheckpointError(f"Checkpoint field '{field}' must be a dictionary")
+
+    fingerprint = payload["dataset_fingerprint"]
+    if not isinstance(fingerprint, str) or len(fingerprint) != 64:
+        raise CheckpointError("Checkpoint dataset fingerprint must be a SHA-256 digest")
+    try:
+        int(fingerprint, 16)
+    except ValueError as exc:
+        raise CheckpointError("Checkpoint dataset fingerprint is not hexadecimal") from exc
+
+    model_state = payload["model_state"]
+    if not isinstance(model_state, dict) or not model_state:
+        raise CheckpointError("Checkpoint model_state must be a non-empty dictionary")
+    if not all(isinstance(value, torch.Tensor) for value in model_state.values()):
+        raise CheckpointError("Checkpoint model_state contains a non-tensor value")
+
+    _validate_progress(payload["progress"])
+
+    for field in ("training_history", "validation_history"):
+        history = payload[field]
+        if not isinstance(history, list) or not all(isinstance(row, dict) for row in history):
+            raise CheckpointError(f"Checkpoint field '{field}' must be a list of dictionaries")
+
+    rng_state = payload["rng_state"]
+    if not isinstance(rng_state, dict):
+        raise CheckpointError("Checkpoint rng_state must be a dictionary")
+    if not isinstance(rng_state.get("python"), tuple):
+        raise CheckpointError("Checkpoint Python RNG state is invalid")
+    if not isinstance(rng_state.get("torch_cpu"), torch.Tensor):
+        raise CheckpointError("Checkpoint PyTorch CPU RNG state is invalid")
+    cuda_states = rng_state.get("torch_cuda", [])
+    if not isinstance(cuda_states, list) or not all(
+        isinstance(state, torch.Tensor) for state in cuda_states
+    ):
+        raise CheckpointError("Checkpoint PyTorch CUDA RNG state is invalid")
+
+
 def save_checkpoint(
     path: str | Path,
     *,
@@ -149,6 +213,16 @@ def save_checkpoint(
     tokenizer_config_data = _plain_mapping(tokenizer_config, "tokenizer_config")
     training_signature_data = _plain_mapping(training_signature, "training_signature")
     scheduler_state_data = _plain_mapping(scheduler_state, "scheduler_state")
+
+    try:
+        model_device = next(model.parameters()).device
+    except StopIteration:
+        model_device = torch.device("cpu")
+    cuda_rng_states = (
+        [state.cpu().clone() for state in torch.cuda.get_rng_state_all()]
+        if model_device.type == "cuda" and torch.cuda.is_available()
+        else []
+    )
 
     payload: dict[str, Any] = {
         "format_version": CHECKPOINT_FORMAT_VERSION,
@@ -179,10 +253,7 @@ def save_checkpoint(
         "rng_state": {
             "python": random.getstate(),
             "torch_cpu": torch.get_rng_state().cpu().clone(),
-            "torch_cuda": (
-                [state.cpu().clone() for state in torch.cuda.get_rng_state_all()]
-                if torch.cuda.is_available() else []
-            ),
+            "torch_cuda": cuda_rng_states,
         },
     }
     destination = Path(path).expanduser()
@@ -216,9 +287,9 @@ def load_checkpoint(
         expected_training_signature, "expected_training_signature"
     )
     if allow_device_migration:
-        # Device was part of older visual-alphabet signatures. It is an execution
-        # location rather than an optimizer/data hyperparameter, so ignore it
-        # only for callers that explicitly opt into cross-device resume.
+        # Device is an execution location rather than an optimizer/data
+        # hyperparameter, so ignore it only for callers that explicitly opt
+        # into cross-device resume (including older checkpoints that stored it).
         actual_training_signature.pop("device", None)
         expected_training_signature_data.pop("device", None)
     checks = (
@@ -255,7 +326,16 @@ def load_checkpoint(
             random.setstate(rng_state["python"])
             torch.set_rng_state(rng_state["torch_cpu"].cpu())
             cuda_states = rng_state.get("torch_cuda", [])
-            if torch.cuda.is_available() and isinstance(cuda_states, list) and cuda_states:
+            try:
+                model_device = next(model.parameters()).device
+            except StopIteration:
+                model_device = torch.device("cpu")
+            if (
+                model_device.type == "cuda"
+                and torch.cuda.is_available()
+                and isinstance(cuda_states, list)
+                and cuda_states
+            ):
                 if len(cuda_states) == torch.cuda.device_count():
                     torch.cuda.set_rng_state_all([state.cpu() for state in cuda_states])
                 else:

@@ -179,6 +179,8 @@ def _cmd_train_neural(args):
 
     model_config = TransformerConfig.from_json(args.config)
     training_config = TrainingConfig.from_json(args.config)
+    if args.device is not None:
+        training_config = replace(training_config, device=args.device)
     with Path(args.config).open("r", encoding="utf-8") as stream:
         config_payload = json.load(stream)
     if args.max_steps is not None:
@@ -250,6 +252,8 @@ def _cmd_train_neural(args):
     metrics_path = write_training_metrics(result, args.metrics)
     print(json.dumps({
         "status": result.status,
+        "device": result.config.get("device"),
+        "requested_device": result.config.get("requested_device"),
         "model_lineage": result.model_lineage,
         "architecture_version": result.architecture_version,
         "parameter_count": result.parameter_count,
@@ -290,13 +294,17 @@ def _cmd_checkpoint_info(args):
 
 
 
-def _load_neural_checkpoint_for_inference(checkpoint_path: str, config_path: str):
-    """Construct the existing unified model and safely restore checkpoint weights."""
+def _load_neural_checkpoint_for_inference(
+    checkpoint_path: str, config_path: str, device: str = "auto"
+):
+    """Construct the unified model, restore weights and move it to the selected device."""
     from dataclasses import asdict
     from nclm.checkpoints.manager import load_model_weights
     from nclm.neural.tokenizer import ByteTokenizer
     from nclm.neural.transformer import NCLMUnifiedTransformer, TransformerConfig
+    from nclm.training.device import resolve_device
 
+    resolved_device = resolve_device(device)
     model_config = TransformerConfig.from_json(config_path)
     model = NCLMUnifiedTransformer(model_config)
     tokenizer = ByteTokenizer()
@@ -313,7 +321,7 @@ def _load_neural_checkpoint_for_inference(checkpoint_path: str, config_path: str
         expected_model_config=asdict(model.config),
         expected_tokenizer_config=tokenizer_config,
     )
-    model.to("cpu")
+    model.to(resolved_device)
     return model, model_metadata
 
 
@@ -330,7 +338,9 @@ def _cmd_evaluate_neural(args):
     from nclm.evaluation.neural_lm import evaluate_language_model
     from nclm.training.text_data import build_split_sequences, load_text_manifest
 
-    model, checkpoint = _load_neural_checkpoint_for_inference(args.checkpoint, args.config)
+    model, checkpoint = _load_neural_checkpoint_for_inference(
+        args.checkpoint, args.config, device=args.device or "auto"
+    )
     corpus = load_text_manifest(args.manifest)
     examples = build_split_sequences(
         corpus, args.split, context_length=model.config.context_length,
@@ -338,6 +348,7 @@ def _cmd_evaluate_neural(args):
     )
     report = evaluate_language_model(model, examples, batch_size=args.batch_size)
     report.update({
+        "device": str(next(model.parameters()).device),
         "model_lineage": checkpoint["model_lineage"],
         "architecture_version": checkpoint["architecture_version"],
         "checkpoint_global_step": checkpoint["global_step"],
@@ -355,7 +366,9 @@ def _cmd_evaluate_neural(args):
 def _cmd_generate_text(args):
     from nclm.neural.generation import generate_text
 
-    model, checkpoint = _load_neural_checkpoint_for_inference(args.checkpoint, args.config)
+    model, checkpoint = _load_neural_checkpoint_for_inference(
+        args.checkpoint, args.config, device=args.device or "auto"
+    )
     generated = generate_text(
         model,
         args.prompt,
@@ -366,6 +379,7 @@ def _cmd_generate_text(args):
     )
     print(json.dumps({
         "status": "generated",
+        "device": str(next(model.parameters()).device),
         "model_lineage": checkpoint["model_lineage"],
         "checkpoint_global_step": checkpoint["global_step"],
         "prompt": args.prompt,
@@ -406,6 +420,8 @@ def _cmd_foundation_plan(args):
 
     model_config = TransformerConfig.from_json(args.config)
     training_config = TrainingConfig.from_json(args.config)
+    if args.device is not None:
+        training_config = replace(training_config, device=args.device)
     corpus = load_text_manifest(args.manifest)
     training_examples = build_split_sequences(
         corpus, "train", context_length=model_config.context_length,
@@ -631,15 +647,19 @@ def build_parser():
 
     neural_train = sub.add_parser(
         "train-neural",
-        help="Train the NCLM unified text Transformer using the v0.3 training foundation",
+        help="Train the NCLM unified text Transformer with v0.4 checkpoint and recovery support",
     )
     neural_train.add_argument(
         "--manifest", default="datasets/text_sample/manifest.jsonl",
         help="JSONL text manifest with explicit split and provenance metadata",
     )
     neural_train.add_argument(
-        "--config", default="configs/nclm_v0_3.json",
-        help="NCLM v0.3 architecture and text-training configuration",
+        "--config", default="configs/nclm_v0_4.json",
+        help="NCLM v0.4 integrated architecture, training and checkpoint configuration",
+    )
+    neural_train.add_argument(
+        "--device", default=None,
+        help="Execution device: auto (prefer CUDA), cpu, cuda, or cuda:N; default comes from config",
     )
     neural_train.add_argument(
         "--max-steps", type=int, default=None,
@@ -674,11 +694,11 @@ def build_parser():
         help="Allow replacing an existing checkpoint at the output path for a new run",
     )
     neural_train.add_argument(
-        "--metrics", default="artifacts/training/nclm_v0_3_metrics.json",
+        "--metrics", default="artifacts/training/nclm_v0_4_metrics.json",
         help="Training metrics JSON report (separate from model checkpoints)",
     )
     neural_train.add_argument(
-        "--logs", default="logs/nclm_training.jsonl",
+        "--logs", default="logs/nclm_v0_4_training.jsonl",
         help="Structured JSONL training events",
     )
     neural_train.set_defaults(func=_cmd_train_neural)
@@ -696,12 +716,14 @@ def build_parser():
     )
     neural_eval.add_argument("--checkpoint", required=True)
     neural_eval.add_argument("--manifest", default="datasets/text_sample/manifest.jsonl")
-    neural_eval.add_argument("--config", default="configs/nclm_v0_3.json")
+    neural_eval.add_argument("--config", default="configs/nclm_v0_4.json")
     neural_eval.add_argument("--split", choices=["validation", "test"], default="test")
     neural_eval.add_argument("--through-stage", type=int, default=None,
-                             help="Optional curriculum filter; omitted for the v0.3 baseline corpus")
+                             help="Optional legacy curriculum filter; omit for standard LV0 text training")
     neural_eval.add_argument("--batch-size", type=int, default=2)
-    neural_eval.add_argument("--report", default="artifacts/evaluations/nclm_v0_3_test_metrics.json")
+    neural_eval.add_argument("--device", default=None,
+                             help="Inference device: auto, cpu, cuda, or cuda:N")
+    neural_eval.add_argument("--report", default="artifacts/evaluations/nclm_v0_4_test_metrics.json")
     neural_eval.set_defaults(func=_cmd_evaluate_neural)
 
     generate_text = sub.add_parser(
@@ -709,13 +731,15 @@ def build_parser():
         help="Generate a text continuation from a saved unified model checkpoint",
     )
     generate_text.add_argument("--checkpoint", required=True)
-    generate_text.add_argument("--config", default="configs/nclm_v0_3.json")
+    generate_text.add_argument("--config", default="configs/nclm_v0_4.json")
     generate_text.add_argument("--prompt", required=True)
     generate_text.add_argument("--max-new-tokens", type=int, default=80)
     generate_text.add_argument("--temperature", type=float, default=0.0,
                                help="0 for greedy decoding; positive values enable sampling")
     generate_text.add_argument("--top-k", type=int, default=0)
     generate_text.add_argument("--seed", type=int, default=20261211)
+    generate_text.add_argument("--device", default=None,
+                               help="Inference device: auto, cpu, cuda, or cuda:N")
     generate_text.set_defaults(func=_cmd_generate_text)
 
     visual_alphabet = sub.add_parser(

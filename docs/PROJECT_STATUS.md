@@ -1,31 +1,39 @@
-# Project status and source audit
+# NCLM project status
 
-## Release position
+## Current integrated release
 
-The active release baseline is **NCLM v0.3 — Text-training foundation**. The model architecture version remains `0.2.0`; the project release number and the model architecture number describe different things.
+**Package version:** `0.4.0`  
+**Learning target:** `LV0 — Basic representations and neural processing`  
+**Architecture version:** `0.2.0`  
+**Model lineage:** `nclm_unified`
 
-| Area | Source status | Evidence / boundary |
+NCLM v0.4.0 integrates the four foundation milestones. The model architecture remains the v0.2 Transformer; v0.3 added text training; v0.4 adds verifiable checkpoint persistence and resume.
+
+| Milestone | Capability | Status |
 |---|---|---|
-| Unified neural architecture | Implemented as a specification | One model lineage and shared-backbone contracts are documented and tested. |
-| Text Transformer | Implemented | `nclm/neural/transformer.py`, `nclm/neural/tokenizer.py`; forward, causal masking, loss and gradient tests. |
-| Text data pipeline | Implemented | `nclm/training/text_data.py`; provenance checks, split isolation, duplicate checks and sequence windows. |
-| Text training | Implemented | `nclm/training/loop.py`; AdamW, gradient accumulation/clipping, validation and metrics/logging. |
-| Checkpoint manager | Present as v0.4 groundwork | `nclm/checkpoints/manager.py`; not activated by the default v0.3 training command. Requires the v0.4 acceptance gate. |
-| Visual alphabet | Separate experiment | `nclm/training/visual_alphabet.py` and experiment documentation. Not joint multimodal training. |
-| Audio/video/live interaction | Not implemented | Target architecture references only. |
+| v0.1 | Unified neural architecture | Complete |
+| v0.2 | Text Transformer | Complete |
+| v0.3 | Text-training foundation | Complete |
+| v0.4 | Checkpointing, safe loading, recovery and reproducible resume | Implemented; 35 focused device/training/checkpoint tests pass, 1 CUDA-only test skipped on CPU host |
 
-## Known cleanup completed in this source package
+## Active LV0 workflow
 
-- Active project instructions are consolidated in `README.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md` and this file.
-- Earlier Stage A / Stage B milestone documents have been moved to `docs/archive/legacy_foundation/` so they do not compete with the active register. The old Stage A and curriculum CLI commands are no longer registered in the active command surface.
-- Visual-alphabet and Colab instructions are grouped under `docs/experiments/visual_alphabet/`.
-- The v8.1 target architecture is retained as a reference, not as a description of current implementation.
-- The text training and evaluation CLI defaults use the v0.3 config and bundled smoke manifest; checkpoint output is opt-in for the next milestone.
-
-## Verification record for this cleaned snapshot
-
-The test and command results are recorded in the root `PROJECT_AUDIT.md` generated with the cleaned source package. Do not copy results from the previous source snapshot after changes; use the latest audit record.
+- Use `configs/nclm_v0_4.json` for the integrated configuration.
+- Use `scripts/prepare_lv0_tinystories.py` to prepare a bounded TinyStories sample with provenance-aware JSONL manifests.
+- Use `python -m nclm.cli train-neural` with an explicit checkpoint path.
+- Use `checkpoint-info`, `evaluate-neural` and `generate-text` to inspect and evaluate saved runs.
+- Follow [`guides/NCLM_LV0_V0_4_COLAB_DRIVE_GUIDE.md`](guides/NCLM_LV0_V0_4_COLAB_DRIVE_GUIDE.md) for a Markdown-only Google Colab GPU + Google Drive workflow.
 
 ## Runtime limitation
 
-The text trainer currently supports CPU execution. The Colab CUDA workflow applies to the visual-alphabet experiment, not the v0.3 text trainer. Termux/Android compatibility must be checked on the actual target device before claiming that environment is supported.
+The active text trainer supports CPU and NVIDIA CUDA. The v0.4 config selects `device="auto"`, which prefers CUDA when available and falls back to CPU. Training, validation, evaluation and generation share the selected device. Colab GPU execution is documented in the v0.4 Drive guide.
+
+## Separate retained workstreams
+
+- Visual Alphabet Stage 1 Phase 1.1 remains a separate experiment, not joint text-image training.
+- Older Stage A / Stage B materials remain archived for provenance and are not active model releases.
+- `docs/reference/` contains target designs and is not proof of current implementation.
+
+## Release boundary
+
+NCLM v0.4.0 is the integrated LV0 foundation release, not the final NCLM v1.0 model. Broad language competence depends on training scale and data; multimodal and cognitive capabilities remain future work.

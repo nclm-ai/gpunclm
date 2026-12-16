@@ -1,4 +1,4 @@
-"""CPU-first text-training orchestration for the NCLM unified Transformer."""
+"""CPU/CUDA text-training orchestration for the NCLM unified Transformer."""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
@@ -17,6 +17,7 @@ from torch import Tensor
 from nclm.neural.transformer import NCLMUnifiedTransformer, next_token_loss
 from nclm.observability.event_logger import EventLogger
 from nclm.training.text_data import SequenceExample
+from nclm.training.device import resolve_device
 
 
 @dataclass(frozen=True)
@@ -58,8 +59,14 @@ class TrainingConfig:
             raise ValueError("weight_decay cannot be negative")
         if self.gradient_clip_norm <= 0:
             raise ValueError("gradient_clip_norm must be positive")
-        if self.device != "cpu":
-            raise ValueError("The current text-training loop supports CPU only; device must be 'cpu'")
+        if not isinstance(self.device, str) or not self.device.strip():
+            raise ValueError("device must be 'auto', 'cpu', 'cuda', or 'cuda:N'")
+        normalized_device = self.device.strip().lower()
+        if normalized_device not in {"auto", "cpu", "cuda"} and not (
+            normalized_device.startswith("cuda:")
+            and normalized_device[5:].isdigit()
+        ):
+            raise ValueError("device must be 'auto', 'cpu', 'cuda', or 'cuda:N'")
 
     @classmethod
     def from_json(cls, path: str | Path) -> "TrainingConfig":
@@ -118,9 +125,11 @@ class TrainingResult:
 
 
 def seed_training(seed: int) -> None:
-    """Seed CPU-side Python and PyTorch randomness for repeatable runs."""
+    """Seed Python, CPU PyTorch and all available CUDA random generators."""
     random.seed(seed)
     torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
 
 
 def _make_padded_batch(
@@ -188,7 +197,10 @@ def evaluate_loss(
                 seed=0,
                 shuffle=False,
             )
+            device = next(model.parameters()).device
             for input_ids, attention_mask in batches:
+                input_ids = input_ids.to(device)
+                attention_mask = attention_mask.to(device)
                 logits = model(input_ids, attention_mask=attention_mask)
                 loss = next_token_loss(logits, input_ids, attention_mask)
                 count = _valid_target_count(attention_mask)
@@ -229,6 +241,9 @@ def _training_signature(config: TrainingConfig) -> dict[str, Any]:
     """
     signature = asdict(config)
     signature.pop("max_steps", None)
+    # Execution location is not an optimization hyperparameter. Excluding it
+    # permits portable CPU <-> CUDA resume with the same data and settings.
+    signature.pop("device", None)
     return signature
 
 
@@ -300,7 +315,8 @@ def run_training(
                 "resume from it, choose another output path, or explicitly allow overwrite"
             )
 
-    model.to(torch.device(config.device))
+    resolved_device = resolve_device(config.device)
+    model.to(resolved_device)
     optimizer = torch.optim.AdamW(
         model.parameters(),
         lr=config.learning_rate,
@@ -336,6 +352,7 @@ def run_training(
             expected_dataset_fingerprint=dataset_fingerprint,
             expected_training_signature=training_signature,
             restore_rng=True,
+            allow_device_migration=True,
         )
         progress = restored["progress"]
         optimizer_step = progress["global_step"]
@@ -375,6 +392,8 @@ def run_training(
             train_windows=len(train_examples),
             validation_windows=len(validation_examples),
             seed=config.seed,
+            device=str(resolved_device),
+            requested_device=config.device,
             max_steps=config.max_steps,
             resumed_from_step=resumed_from_step,
             checkpoint_path=str(checkpoint_path) if checkpoint_path is not None else None,
@@ -458,8 +477,8 @@ def run_training(
             optimizer.zero_grad(set_to_none=True)
             step_loss = 0.0
             for input_ids, attention_mask in accumulation_group:
-                input_ids = input_ids.to(config.device)
-                attention_mask = attention_mask.to(config.device)
+                input_ids = input_ids.to(resolved_device)
+                attention_mask = attention_mask.to(resolved_device)
                 logits = model(input_ids, attention_mask=attention_mask)
                 loss = next_token_loss(logits, input_ids, attention_mask)
                 if not torch.isfinite(loss).item():
@@ -580,7 +599,7 @@ def run_training(
         architecture_version=model.config.architecture_version,
         training_loss_history=tuple(training_history),
         validation_history=tuple(validation_history),
-        config=asdict(config),
+        config={**asdict(config), "requested_device": config.device, "device": str(resolved_device)},
         dataset=dataset_metadata or {},
         checkpoint_saved=checkpoint_saved,
         resumed_from_step=resumed_from_step,

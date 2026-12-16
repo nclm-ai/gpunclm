@@ -5,6 +5,8 @@
 !/logs/.gitkeep
 
 # Local/generated datasets; keep source manifests and documentation only
+/datasets/lv0_tinystories/
+/datasets/lv0_synthetic/
 /datasets/generated/
 /datasets/local/
 /datasets/private/

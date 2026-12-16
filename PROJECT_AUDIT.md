@@ -1,67 +1,85 @@
-# NCLM v0.3 clean-project audit
+# NCLM v0.4.0 integrated LV0 project audit — GPU-enabled upgrade
 
-**Audit date:** 13 December 2026  
-**Release baseline:** NCLM v0.3 — Text-training foundation  
-**Next engineering milestone:** NCLM v0.4 — Checkpointing, saving, loading, recovery and reproducible training  
-**Package version:** `0.3.0`  
-**Model architecture version:** `0.2.0`
+**Audit date:** 15 December 2026  
+**Integrated release:** NCLM v0.4.0  
+**Learning target:** LV0 — Basic representations and neural processing  
+**Architecture version:** `0.2.0`  
+**Model lineage:** `nclm_unified`
 
-## 1. Project boundary
+## 1. Release boundary
 
-The active software milestone register is defined in `docs/ROADMAP.md`:
+NCLM v0.4.0 integrates the four foundation milestones:
 
 | Version | Development milestone | Status |
 |---|---|---|
 | v0.1 | Unified neural architecture | Complete |
 | v0.2 | Text Transformer | Complete |
-| v0.3 | Text-training foundation | Final baseline |
-| v0.4 | Checkpointing, saving, loading, recovery and reproducible training | Next |
+| v0.3 | Text-training foundation | Complete |
+| v0.4 | Checkpointing, saving, loading, recovery, device-portable resume and CPU/CUDA execution | Implemented |
 
-Older Stage A / Stage B milestone documents have been archived. Their historical version labels are not active release labels. The previous Stage A and curriculum CLI commands have been removed from the active CLI parser. The associated implementation modules and historical tests are retained for source reproducibility; they are not part of the v0.1–v0.4 active release surface.
+The package release version (`0.4.0`) is distinct from the Transformer architecture version (`0.2.0`). The GPU support is an implementation upgrade within v0.4.0; it does not change the model architecture or LV0 learning objective.
 
-The visual-alphabet research workflow remains a separate experiment track. It is not represented as joint text-image training. The design and multimodal learning references remain in `docs/reference/` and describe target architecture/capabilities rather than features demonstrated by v0.3.
+## 2. GPU-enabled behavior
 
-## 2. Automated verification
+- Text training accepts `auto`, `cpu`, `cuda` and `cuda:N` device selections.
+- `auto` chooses CUDA when `torch.cuda.is_available()` is true and otherwise selects CPU.
+- An explicit CUDA request raises an actionable error when CUDA is unavailable; it does not silently fall back.
+- Model, training batches and validation batches are moved to the selected device.
+- Checkpoint evaluation and text generation can select CPU or CUDA independently.
+- Model checkpoint tensors are stored portably; optimizer state is restored through PyTorch's device-aware optimizer loader.
+- CUDA random-number-generator state is preserved for CUDA model runs.
+- The text-training signature excludes the runtime device, allowing a compatible checkpoint to resume on a different device. An `auto` CLI smoke run resolves to CPU on this host, and an explicit `--device cuda` request correctly stops with a CUDA-unavailable error rather than silently falling back.
+- The initial GPU path uses FP32. AMP/mixed precision, distributed training and multi-GPU parallelism are not included.
 
-| Check | Result | Notes |
+CPU interrupted/resumed parity remains covered by a deterministic test. CUDA and cross-hardware runs are not promised to be bitwise identical across GPU models, driver versions, CUDA/PyTorch builds or kernels.
+
+## 3. Automated verification in this build environment
+
+| Check | Result | Evidence |
 |---|---|---|
-| Python compilation | PASS | `python -m compileall -q nclm scripts tests` |
-| Complete test suite | PASS | `python -m pytest -q` — **110 passed** |
-| v0.4 checkpoint tests | PASS | **10 passed**, including a CLI resume across two fresh processes |
-| Backend probe | PASS | PyTorch CPU tensor operation works |
-| CLI version | PASS | Displays `NCLM 0.3.0` |
-| CLI help | PASS | Active text-model and visual-alphabet commands only; legacy Stage A/curriculum commands are not registered |
-| v0.3 training smoke | PASS | Two optimizer steps completed on the bundled smoke corpus; metrics JSON and JSONL log written |
-| v0.3 checkpoint boundary | PASS | Default training smoke reports `checkpoint_saved: false` and `checkpoint_path: null` |
+| Complete test suite | PASS | `python -m pytest -q` — **128 passed, 1 skipped** |
+| Focused training/checkpoint/device tests | PASS | **35 passed, 1 skipped** |
+| CUDA integration test | SKIPPED as expected | Current build environment has CPU-only PyTorch and no CUDA device; test runs automatically on a CUDA-enabled host |
+| CLI help | PASS | `train-neural`, `evaluate-neural` and `generate-text` expose device selection |
+| Backend probe | PASS for CPU | PyTorch CPU tensor operation passed; CUDA probe skipped because CUDA is unavailable |
+| CLI training smoke | PASS | Two optimizer steps using bundled smoke data with `--device cpu`; finite loss and checkpoint saved |
+| Checkpoint inspection | PASS | `status: valid`, SHA-256 verified, global step 2 |
+| Held-out smoke evaluation | PASS | Test split evaluated and report written on CPU |
+| Text generation CLI | PASS | Returned a continuation from the saved checkpoint on CPU |
+| Compilation | PASS | `python -m compileall -q nclm scripts tests` |
 
-## 3. Audit environment
+The bundled corpus is a tiny software smoke dataset. These results verify code paths available in this environment, not model quality or the execution of a real CUDA training run.
+
+## 4. Audit environment and GPU limitation
 
 - Python: `3.13.5`
 - Platform: Linux x86_64
 - PyTorch: `2.10.0+cpu`
-- CPU tensor operation: passed
-- CUDA: unavailable in this audit runtime
-- MPS: unavailable in this audit runtime
+- CUDA: unavailable in this build environment
+- MPS: unavailable
+- Executed training/evaluation/generation smoke device: CPU
 
-The backend probe is an import/CPU-operation check, not a throughput or performance test.
+A CUDA-enabled Colab runtime still needs to run `python scripts/check_neural_backend.py`, confirm `PyTorch CUDA tensor operation: PASSED`, run the full test suite, and complete a `--device cuda` smoke-training run. This project audit does not claim that this external Colab validation has already happened.
 
-## 4. v0.4 implementation status
+## 5. Checkpoint and recovery behavior
 
-The source snapshot contains candidate checkpoint infrastructure in `nclm/checkpoints/manager.py` and opt-in save/resume handling in `nclm/training/loop.py`. The test suite verifies checkpoint round-trip, metadata, controlled resume parity, dataset/configuration mismatch rejection, integrity corruption detection, overwrite protection and a fresh-process CLI resume.
+The checkpoint manager performs atomic writes, SHA-256 integrity verification, restricted `weights_only=True` loading and payload-schema checks. The training loop stores model and optimizer states, progress, scheduler metadata, dataset/training signatures, and CPU RNG state; CUDA RNG state is also stored for CUDA training runs. Exact CPU resume is tested separately from cross-device resume. Device switching is allowed when the model, tokenizer, dataset and optimization settings still match.
 
-This is not a v0.4 release declaration. The v0.4 acceptance gate in `docs/MILESTONE_V0_4_CHECKPOINTING_RECOVERY.md` remains open. Additional work includes explicit atomic-write failure preservation tests, truncated/missing/schema-invalid checkpoint cases, full scheduler/RNG restoration verification and target-environment validation. Any uncovered edge cases must be fixed before promoting v0.4.
+## 6. Dataset boundary
 
-## 5. v0.3 smoke-run interpretation
+- Bundled `datasets/text_sample/` is only a smoke corpus (two train, one validation and one test document).
+- `scripts/prepare_lv0_tinystories.py` prepares a bounded TinyStories subset and a provenance-aware NCLM JSONL manifest.
+- TinyStories' dataset card declares CDLA-Sharing-1.0. The script records that declaration and marks license review as required; it does not provide legal permission.
+- The actual TinyStories download/training run has not been performed in this audit. No language-quality claim is made from the smoke run.
 
-The bundled text corpus contains two training documents, one validation document and one held-out test document. It is project-authored smoke data used to verify the data and training path. It is not a useful language-quality benchmark and the resulting loss is not evidence of broad language ability.
+## 7. Remaining validation and unsupported claims
 
-## 6. Environment and provenance limitations
+- Run the Colab GPU procedure in `docs/guides/NCLM_LV0_V0_4_COLAB_DRIVE_GUIDE.md` to validate the actual selected GPU, Colab PyTorch/CUDA build and Google Drive persistence.
+- Android/Termux support has not been verified.
+- The visual-alphabet path remains a separate experiment and does not prove joint text-image training.
+- Audio/video, instruction tuning, advanced reasoning and a general-purpose assistant are not part of LV0.
+- This ZIP has no Git history; commit ancestry and remote state cannot be verified.
 
-- Android/Termux was not available in this audit environment, so Android compatibility is not verified.
-- CUDA/Colab GPU training for the text Transformer was not tested here. The text trainer is currently CPU-only; the separate visual-alphabet trainer has its own Colab CUDA workflow.
-- The supplied source ZIP did not include Git history. A source-control branch, commit ancestry or remote state cannot be verified from this package.
-- Dataset licence and redistribution permissions must be checked independently for any external datasets used outside the bundled smoke corpus.
+## 8. Result
 
-## 7. Result
-
-The cleaned source package passes its active automated test suite and its v0.3 CPU training smoke test. The project is positioned at **v0.3 Text-training foundation — final baseline**. The next engineering task is to complete the v0.4 checkpointing/recovery acceptance gate without changing the v0.2 Transformer architecture or expanding into new modalities.
+The v0.4.0 LV0 source now supports CPU and NVIDIA CUDA in its text training, validation, checkpoint resume, evaluation and generation workflows. The complete available automated suite passes **126 tests with one CUDA-only test skipped on this CPU-only host**. The CPU smoke path is verified. Actual GPU execution must still be confirmed in the user's CUDA-enabled Colab runtime before describing a training run as GPU-verified.

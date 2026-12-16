@@ -12,7 +12,8 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from nclm.checkpoints.manager import CheckpointError, inspect_checkpoint
+import nclm.checkpoints.manager as checkpoint_manager
+from nclm.checkpoints.manager import CheckpointError, inspect_checkpoint, load_checkpoint
 from nclm.neural.tokenizer import ByteTokenizer, PAD_TOKEN_ID
 from nclm.neural.transformer import NCLMUnifiedTransformer, TransformerConfig
 from nclm.training.loop import TrainingConfig, run_training, seed_training
@@ -99,7 +100,7 @@ def test_resume_matches_uninterrupted_training(tmp_path: Path) -> None:
     # Reference: one uninterrupted two-step run.
     uninterrupted = _model()
     _load_state(uninterrupted, initial_state)
-    run_training(
+    uninterrupted_result = run_training(
         uninterrupted, train, validation, _config(2),
         dataset_metadata={"manifest_sha256": "b" * 64},
     )
@@ -127,6 +128,8 @@ def test_resume_matches_uninterrupted_training(tmp_path: Path) -> None:
     )
     assert second.resumed_from_step == 1
     assert second.optimizer_steps == 2
+    assert second.training_loss_history == uninterrupted_result.training_loss_history
+    assert second.validation_history == uninterrupted_result.validation_history
     for expected, actual in zip(uninterrupted.parameters(), resumed.parameters()):
         assert torch.equal(expected, actual)
 
@@ -303,3 +306,82 @@ def test_cli_resume_works_across_fresh_processes(tmp_path: Path) -> None:
     assert second_result["optimizer_steps_total"] == 2
     assert second_result["checkpoint_saved"] is True
     assert checkpoint.is_file()
+
+
+def _create_checkpoint(path: Path) -> tuple[list, list]:
+    train, validation = _examples()
+    run_training(
+        _model(), train, validation, _config(1),
+        dataset_metadata={"manifest_sha256": "d" * 64},
+        checkpoint_path=path,
+        save_every_steps=1,
+    )
+    return train, validation
+
+
+def test_missing_checkpoint_fails_clearly(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="checkpoint not found"):
+        inspect_checkpoint(tmp_path / "missing.pt")
+
+
+def test_truncated_checkpoint_is_rejected(tmp_path: Path) -> None:
+    checkpoint = tmp_path / "truncated.pt"
+    _create_checkpoint(checkpoint)
+    checkpoint.write_bytes(checkpoint.read_bytes()[:24])
+    with pytest.raises(CheckpointError):
+        inspect_checkpoint(checkpoint)
+
+
+def test_schema_incompatible_checkpoint_is_rejected(tmp_path: Path) -> None:
+    checkpoint = tmp_path / "schema-invalid.pt"
+    _create_checkpoint(checkpoint)
+    payload, _ = checkpoint_manager._read_payload(checkpoint)
+    payload.pop("optimizer_state")
+    checkpoint.write_bytes(checkpoint_manager._serialize_payload(payload))
+    with pytest.raises(CheckpointError, match="schema is incomplete"):
+        inspect_checkpoint(checkpoint)
+
+
+def test_tokenizer_mismatch_is_rejected_before_restore(tmp_path: Path) -> None:
+    checkpoint = tmp_path / "tokenizer-mismatch.pt"
+    train, validation = _create_checkpoint(checkpoint)
+    payload, _ = checkpoint_manager._read_payload(checkpoint)
+    target = _model()
+    optimizer = torch.optim.AdamW(target.parameters(), lr=0.002)
+    wrong_tokenizer = dict(payload["tokenizer_config"])
+    wrong_tokenizer["name"] = "different-tokenizer"
+    with pytest.raises(CheckpointError, match="tokenizer configuration"):
+        load_checkpoint(
+            checkpoint,
+            model=target,
+            optimizer=optimizer,
+            expected_model_config=target.config.__dict__,
+            expected_tokenizer_config=wrong_tokenizer,
+            expected_dataset_fingerprint=payload["dataset_fingerprint"],
+            expected_training_signature=payload["training_signature"],
+        )
+
+
+def test_atomic_write_failure_preserves_previous_checkpoint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkpoint = tmp_path / "atomic.pt"
+    train, validation = _create_checkpoint(checkpoint)
+    previous_bytes = checkpoint.read_bytes()
+
+    def fail_replace(_source, _destination):
+        raise OSError("simulated atomic replace failure")
+
+    monkeypatch.setattr(checkpoint_manager.os, "replace", fail_replace)
+    with pytest.raises(OSError, match="simulated atomic replace failure"):
+        run_training(
+            _model(), train, validation, _config(1),
+            dataset_metadata={"manifest_sha256": "d" * 64},
+            checkpoint_path=checkpoint,
+            save_every_steps=1,
+            overwrite_checkpoint=True,
+        )
+
+    assert checkpoint.read_bytes() == previous_bytes
+    assert inspect_checkpoint(checkpoint)["status"] == "valid"
+    assert not list(tmp_path.glob(".atomic.pt.*.tmp"))

@@ -1,19 +1,19 @@
-# NCLM — Unified Neural Model (v0.3)
+# NCLM — Unified Neural Model (v0.4.0)
 
-NCLM is an experimental unified neural-model project built around one continuing model lineage (`nclm_unified`) and one shared Transformer backbone. The current release baseline is **v0.3 — Text-training foundation**. The next engineering milestone is **v0.4 — Checkpointing, saving, loading, recovery and reproducible training**.
+NCLM v0.4.0 is the integrated **LV0 foundation release**. It combines the four engineering milestones: unified architecture (v0.1), text Transformer (v0.2), text-training foundation (v0.3), and checkpointing/recovery (v0.4).
 
-The model is a small research prototype, not a general-purpose assistant or a proven language-understanding system. Passing software tests demonstrates implementation behavior, not broad model capability.
+This is a small research prototype, not a general-purpose assistant or a proven language-understanding system. Passing software tests demonstrates implementation behavior, not broad model capability.
 
-## Active milestone register
+## One model version sequence
 
-| Version | Development milestone | Status |
+| Model version | Development objective | Learning objective |
 |---|---|---|
-| v0.1 | Unified neural architecture | Complete |
-| v0.2 | Text Transformer | Complete |
-| v0.3 | Text-training foundation | Final baseline |
-| v0.4 | Checkpointing, saving, loading, recovery and reproducible training | Next |
+| v0.1 | Unified neural architecture | LV0.1 — Basic representations and neural processing contracts |
+| v0.2 | Text Transformer | LV0.2 — Token processing, embeddings and attention |
+| v0.3 | Text-training foundation | LV0.3 — Basic text patterns and next-token prediction |
+| v0.4 | Checkpointing, saving, loading, recovery and reproducible training | LV0.4 — Preserve learned representations and resume training |
 
-The authoritative definitions and acceptance gates are in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+**NCLM v0.4.0 = v0.1 + v0.2 + v0.3 + v0.4.** This is the completed LV0 software foundation, not the final NCLM v1.0 model.
 
 ## Current model
 
@@ -29,87 +29,96 @@ The authoritative definitions and acceptance gates are in [`docs/ROADMAP.md`](do
 | Feed-forward | SwiGLU, inner width 512 |
 | Context length | 128 |
 | Trainable parameters | 1,090,048 |
+| Text training device | CPU + NVIDIA CUDA (`auto` prefers CUDA when available) |
 
-These values describe the instantiated prototype configuration; they are not performance claims.
+The tokenizer is fixed byte-level tokenization; it is not a learned BPE/word tokenizer. Token embeddings and attention weights are learned by the model during next-token training.
 
-## Quick start — v0.3 text-training foundation
+## Google Colab + Google Drive guide (Markdown only)
 
-Install on a platform with a compatible PyTorch build:
+Follow [`docs/guides/NCLM_LV0_V0_4_COLAB_DRIVE_GUIDE.md`](docs/guides/NCLM_LV0_V0_4_COLAB_DRIVE_GUIDE.md). No project `.ipynb` is required. The guide uses a blank Colab GPU runtime to run commands and Python snippets, stores persistent data/checkpoints/reports in Google Drive, and runs LV0 text training on CUDA with CPU fallback.
+
+## Quick start
+
+Install the package on a supported Python environment with PyTorch:
 
 ```bash
-python -m pip install --upgrade pip
 python -m pip install -e '.[neural,dev]'
 python scripts/check_neural_backend.py
-```
-
-Run the active test suite:
-
-```bash
+python -m nclm.cli --version
 python -m pytest -q
 ```
 
-Run the tiny project-authored smoke corpus:
+Prepare a bounded TinyStories sample (requires the optional Hugging Face `datasets` package):
+
+```bash
+python -m pip install -e '.[data]'
+python scripts/prepare_lv0_tinystories.py \
+  --output-root datasets/lv0_tinystories \
+  --max-records 10000 \
+  --seed 20261215
+```
+
+The TinyStories dataset card declares CDLA-Sharing-1.0. Read and comply with its terms before use or redistribution. The script records that declared license and marks legal review as required; it does not grant usage rights.
+
+Run a checkpointed LV0 training session:
 
 ```bash
 python -m nclm.cli train-neural \
-  --config configs/nclm_v0_3.json \
-  --manifest datasets/text_sample/manifest.jsonl \
-  --max-steps 10 \
-  --metrics artifacts/training/nclm_v0_3_metrics.json \
-  --logs logs/nclm_training.jsonl
+  --config configs/nclm_v0_4.json \
+  --manifest datasets/lv0_tinystories/manifest.jsonl \
+  --device auto \
+  --max-steps 100 \
+  --checkpoint artifacts/checkpoints/nclm_lv0_v0_4_latest.pt \
+  --save-every-steps 5 \
+  --metrics artifacts/training/nclm_lv0_v0_4_metrics.json \
+  --logs logs/nclm_lv0_v0_4_training.jsonl
 ```
 
-The default v0.3 path writes a metrics report and JSONL training events. It does not write a model checkpoint. The smoke corpus contains two training documents, one validation document and one held-out test document. It is designed only to verify data loading and training mechanics; it is far too small to demonstrate useful language ability.
+Resume to a target total of 200 steps (not 200 additional steps):
 
-## v0.4 groundwork
-
-The source snapshot already contains `nclm/checkpoints/manager.py` and optional checkpoint/resume logic in `nclm/training/loop.py`. These are retained as candidate groundwork from an earlier development branch. They are not enabled by the default v0.3 command and have not yet been accepted as the new v0.4 release. See [`docs/MILESTONE_V0_4_CHECKPOINTING_RECOVERY.md`](docs/MILESTONE_V0_4_CHECKPOINTING_RECOVERY.md).
-
-## Separate visual-alphabet experiment
-
-The repository also contains a handwritten visual-alphabet pathway using EMNIST and optional auxiliary writer data. Its Colab GPU instructions and experiment report are kept separate from the v0.1–v0.4 software milestone register:
-
-- [`docs/experiments/visual_alphabet/STAGE1_PHASE1_1_VISUAL_ALPHABET.md`](docs/experiments/visual_alphabet/STAGE1_PHASE1_1_VISUAL_ALPHABET.md)
-- [`docs/experiments/visual_alphabet/COLAB_GPU.md`](docs/experiments/visual_alphabet/COLAB_GPU.md)
-- [`docs/experiments/visual_alphabet/VISUAL_ALPHABET_V2.md`](docs/experiments/visual_alphabet/VISUAL_ALPHABET_V2.md)
-
-The visual path uses the same shared Transformer blocks, but the archived visual-alphabet experiments do not demonstrate joint text-image training or cross-modal understanding. The text training loop currently supports CPU only; Colab CUDA is used by the separate visual-alphabet trainer.
-
-## Project layout
-
-```text
-.
-├── configs/
-│   ├── nclm_v0_1.json
-│   ├── nclm_v0_2.json
-│   ├── nclm_v0_3.json
-│   └── stage1_phase1_1_visual_alphabet*.json
-├── datasets/
-│   └── text_sample/                 # tiny authored smoke corpus
-├── docs/
-│   ├── ROADMAP.md                   # active milestone register
-│   ├── ARCHITECTURE.md
-│   ├── PROJECT_STATUS.md
-│   ├── MILESTONE_V0_*.md
-│   ├── experiments/visual_alphabet/
-│   ├── reference/
-│   └── archive/legacy_foundation/
-├── nclm/                            # unified model, training and supporting code
-├── notebooks/                       # visual-alphabet Colab notebooks
-├── scripts/
-└── tests/
+```bash
+python -m nclm.cli train-neural \
+  --config configs/nclm_v0_4.json \
+  --manifest datasets/lv0_tinystories/manifest.jsonl \
+  --device auto \
+  --max-steps 200 \
+  --resume artifacts/checkpoints/nclm_lv0_v0_4_latest.pt \
+  --checkpoint artifacts/checkpoints/nclm_lv0_v0_4_latest.pt \
+  --save-every-steps 5 \
+  --metrics artifacts/training/nclm_lv0_v0_4_resume_metrics.json \
+  --logs logs/nclm_lv0_v0_4_resume.jsonl
 ```
 
-## Development environment notes
+Inspect/evaluate/generate:
 
-- Text training is CPU-first and currently rejects non-CPU devices.
-- `scripts/check_neural_backend.py` confirms PyTorch can import and run a CPU tensor operation; it does not prove Android/Termux compatibility.
-- Termux/Android compatibility must be checked on the actual device. A supported Linux CPU/GPU runtime or cloud environment may be needed for neural training.
-- Keep real datasets, private text, model checkpoints, credentials and sensitive logs out of source control.
-- Verify data licences and permission basis before using or redistributing third-party data.
+```bash
+python -m nclm.cli checkpoint-info artifacts/checkpoints/nclm_lv0_v0_4_latest.pt
+python -m nclm.cli evaluate-neural --config configs/nclm_v0_4.json \
+  --manifest datasets/lv0_tinystories/manifest.jsonl \
+  --checkpoint artifacts/checkpoints/nclm_lv0_v0_4_latest.pt \
+  --split validation --device auto --report artifacts/evaluations/lv0_validation.json
+python -m nclm.cli generate-text --config configs/nclm_v0_4.json \
+  --checkpoint artifacts/checkpoints/nclm_lv0_v0_4_latest.pt \
+  --prompt 'Once upon a time' --max-new-tokens 80 --device auto
+```
 
-## Legacy compatibility
+Use the test split only for final reporting after training choices are fixed.
 
-Earlier Stage A / Stage B documents are archived under `docs/archive/legacy_foundation/`. Older baseline and curriculum implementation modules plus focused historical tests remain in the source snapshot for reproducibility, but they are not registered as active CLI commands or milestones. Do not use archived documents as the current roadmap.
+## Bundled smoke dataset
 
-The NCLM architecture/curriculum reference documents are in [`docs/reference/`](docs/reference/README.md). They describe target capabilities and design principles, not features already demonstrated by this release.
+`datasets/text_sample/` contains two training documents, one validation document and one held-out test document. It is project-authored smoke data to verify software execution. It is not enough to demonstrate meaningful language capability.
+
+## Separate visual-alphabet research
+
+Visual Alphabet Stage 1 Phase 1.1 remains a separate experiment with its own data and training path. It is not joint text-image training and is not part of LV0. The visual experiment source and reports are retained under `configs/`, `datasets/` and `docs/experiments/visual_alphabet/` for provenance. No notebook is required for the LV0 workflow.
+
+## Project safety and data handling
+
+- Do not commit downloaded corpora, private text, credentials, training checkpoints or generated logs.
+- Check source licenses and provenance before training or redistribution.
+- Keep train, validation and test splits isolated.
+- Keep checkpoints, metrics and logs separate.
+- Resume requires the same architecture, tokenizer, dataset manifest and optimization settings; the target total step count may increase. Device changes are allowed, but cross-device results may not be bit-identical.
+- The text trainer supports CPU and NVIDIA CUDA. `auto` prefers CUDA when available; `--device cuda` requires it explicitly.
+
+See [`docs/LV0_SCOPE.md`](docs/LV0_SCOPE.md), [`docs/ROADMAP.md`](docs/ROADMAP.md), and [`docs/MILESTONE_V0_4_CHECKPOINTING_RECOVERY.md`](docs/MILESTONE_V0_4_CHECKPOINTING_RECOVERY.md) for the active release boundaries and evidence.

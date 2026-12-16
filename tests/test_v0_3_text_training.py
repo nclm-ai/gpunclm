@@ -133,9 +133,13 @@ def test_training_requires_validation_examples(small_model: NCLMUnifiedTransform
         run_training(small_model, train, [], TrainingConfig(max_steps=1))
 
 
-def test_training_config_rejects_non_cpu_device() -> None:
-    with pytest.raises(ValueError, match="device must be 'cpu'"):
-        TrainingConfig(device="cuda")
+def test_training_config_accepts_cpu_auto_and_cuda_device_selectors() -> None:
+    assert TrainingConfig(device="cpu").device == "cpu"
+    assert TrainingConfig(device="auto").device == "auto"
+    assert TrainingConfig(device="cuda").device == "cuda"
+    assert TrainingConfig(device="cuda:0").device == "cuda:0"
+    with pytest.raises(ValueError, match="device must be"):
+        TrainingConfig(device="mps")
 
 
 def test_default_config_matches_cpu_first_low_step_setup() -> None:
