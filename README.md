@@ -1,21 +1,22 @@
-# NCLM — Unified Neural Model (v0.4.0)
+# NCLM — Unified Neural Model (v0.4.1)
 
-NCLM v0.4.0 is the integrated **LV0 foundation release**. It combines the four engineering milestones: unified architecture (v0.1), text Transformer (v0.2), text-training foundation (v0.3), and checkpointing/recovery (v0.4).
+NCLM v0.4.1 is the GPU execution and training-system optimization release built on the existing v0.4.0 LV0 foundation. It preserves the unified model, Transformer architecture, tokenizer, learning objective and checkpoint format while adding optional CUDA FP16, optimized batch transfer, configurable training intervals, live telemetry and reproducible throughput benchmarks.
 
 This is a small research prototype, not a general-purpose assistant or a proven language-understanding system. Passing software tests demonstrates implementation behavior, not broad model capability.
 
-## One model version sequence
+## Software release sequence
 
-| Model version | Development objective | Learning objective |
+| Release | Development objective | Status |
 |---|---|---|
-| v0.1 | Unified neural architecture | LV0.1 — Basic representations and neural processing contracts |
-| v0.2 | Text Transformer | LV0.2 — Token processing, embeddings and attention |
-| v0.3 | Text-training foundation | LV0.3 — Basic text patterns and next-token prediction |
-| v0.4 | Checkpointing, saving, loading, recovery and reproducible training | LV0.4 — Preserve learned representations and resume training |
+| v0.1 | Unified neural architecture | Complete |
+| v0.2 | Text Transformer | Complete |
+| v0.3 | Text-training foundation | Complete |
+| v0.4.0 | Checkpointing, saving, loading, recovery and reproducibility | Preserved baseline |
+| v0.4.1 | GPU execution, AMP option, live monitoring and benchmarking | Implemented; target Colab GPU measurements pending |
 
-**NCLM v0.4.0 = v0.1 + v0.2 + v0.3 + v0.4.** This is the completed LV0 software foundation, not the final NCLM v1.0 model.
+The architecture lineage remains `nclm_unified`, architecture version `0.2.0`. v0.4.1 is not a new model architecture or learning stage.
 
-## Current model
+## Current model contract
 
 | Setting | Value |
 |---|---:|
@@ -26,20 +27,16 @@ This is a small research prototype, not a general-purpose assistant or a proven 
 | Hidden size | 128 |
 | Transformer layers | 4 |
 | Attention heads | 4 |
+| Head dimension | 32 |
 | Feed-forward | SwiGLU, inner width 512 |
 | Context length | 128 |
 | Trainable parameters | 1,090,048 |
-| Text training device | CPU + NVIDIA CUDA (`auto` prefers CUDA when available) |
+| Text training devices | CPU + NVIDIA CUDA |
+| Default precision | FP32 |
 
-The tokenizer is fixed byte-level tokenization; it is not a learned BPE/word tokenizer. Token embeddings and attention weights are learned by the model during next-token training.
+The tokenizer is fixed byte-level tokenization; it is not a learned BPE/word tokenizer. The LV0 objective remains causal next-token prediction.
 
-## Google Colab + Google Drive guide (Markdown only)
-
-Follow [`docs/guides/NCLM_LV0_V0_4_COLAB_DRIVE_GUIDE.md`](docs/guides/NCLM_LV0_V0_4_COLAB_DRIVE_GUIDE.md). No project `.ipynb` is required. The guide uses a blank Colab GPU runtime to run commands and Python snippets, stores persistent data/checkpoints/reports in Google Drive, and runs LV0 text training on CUDA with CPU fallback.
-
-## Quick start
-
-Install the package on a supported Python environment with PyTorch:
+## Install and test
 
 ```bash
 python -m pip install -e '.[neural,dev]'
@@ -48,77 +45,79 @@ python -m nclm.cli --version
 python -m pytest -q
 ```
 
-Prepare a bounded TinyStories sample (requires the optional Hugging Face `datasets` package):
+Optional Hugging Face data-preparation dependencies:
 
 ```bash
 python -m pip install -e '.[data]'
+```
+
+## Prepare the LV0 TinyStories manifest
+
+```bash
 python scripts/prepare_lv0_tinystories.py \
   --output-root datasets/lv0_tinystories \
   --max-records 10000 \
   --seed 20261215
 ```
 
-The TinyStories dataset card declares CDLA-Sharing-1.0. Read and comply with its terms before use or redistribution. The script records that declared license and marks legal review as required; it does not grant usage rights.
+The dataset card declares CDLA-Sharing-1.0. Review and comply with its terms before training or redistribution. The helper records provenance and flags the required review; it does not grant legal permission.
 
-Run a checkpointed LV0 training session:
+## Start a new v0.4.1 experiment
 
-```bash
-python -m nclm.cli train-neural \
-  --config configs/nclm_v0_4.json \
-  --manifest datasets/lv0_tinystories/manifest.jsonl \
-  --device auto \
-  --max-steps 100 \
-  --checkpoint artifacts/checkpoints/nclm_lv0_v0_4_latest.pt \
-  --save-every-steps 5 \
-  --metrics artifacts/training/nclm_lv0_v0_4_metrics.json \
-  --logs logs/nclm_lv0_v0_4_training.jsonl
-```
-
-Resume to a target total of 200 steps (not 200 additional steps):
+Use the v0.4.1 config and a separate experiment/checkpoint location. FP32 remains the default:
 
 ```bash
 python -m nclm.cli train-neural \
-  --config configs/nclm_v0_4.json \
+  --config configs/nclm_v0_4_1.json \
   --manifest datasets/lv0_tinystories/manifest.jsonl \
-  --device auto \
-  --max-steps 200 \
-  --resume artifacts/checkpoints/nclm_lv0_v0_4_latest.pt \
-  --checkpoint artifacts/checkpoints/nclm_lv0_v0_4_latest.pt \
-  --save-every-steps 5 \
-  --metrics artifacts/training/nclm_lv0_v0_4_resume_metrics.json \
-  --logs logs/nclm_lv0_v0_4_resume.jsonl
+  --device auto --precision fp32 \
+  --batch-size 2 --gradient-accumulation-steps 2 \
+  --max-steps 10000 \
+  --initialize-from artifacts/checkpoints/nclm_lv0_v0_4_latest.pt \
+  --checkpoint artifacts/experiments/nclm_lv0_v0_4_1/checkpoints/nclm_lv0_v0_4_1_latest.pt \
+  --save-every-steps 100 \
+  --metrics artifacts/experiments/nclm_lv0_v0_4_1/metrics/training.json \
+  --logs artifacts/experiments/nclm_lv0_v0_4_1/logs/training.jsonl
 ```
 
-Inspect/evaluate/generate:
+`--initialize-from` imports compatible model weights only and starts a new optimizer and step count. It is not exact resume.
+
+For exact resume, use `--resume PATH` and match the saved training settings, dataset fingerprint and training signature. See the [v0.4.1 milestone](docs/MILESTONE_V0_4_1_GPU_PERFORMANCE_OPTIMIZATION.md) for the v0.4.0 legacy-cadence note.
+
+## GPU performance options and live dashboard
+
+- `--precision fp32|fp16` selects numerical precision; FP16 requires CUDA and is never enabled implicitly.
+- `--batch-size`, `--gradient-accumulation-steps`, `--validation-interval-steps` and `--save-every-steps` control workload/cadence.
+- `--pin-memory` and `--non-blocking-transfer` select CUDA batch transfer options.
+- `--dashboard-interval-steps` controls live progress output; `--no-monitor-gpu` disables optional `nvidia-smi` sampling.
+
+The dashboard shows optimizer-step progress, loss, LR, saved-checkpoint step, elapsed/ETA, measured throughput and available GPU telemetry. Structured events are written to the JSONL log. Missing GPU telemetry is shown as unavailable rather than fabricated.
+
+## Reproducible benchmark
+
+Extract the original v0.4.0 source archive into a separate folder, then run:
 
 ```bash
-python -m nclm.cli checkpoint-info artifacts/checkpoints/nclm_lv0_v0_4_latest.pt
-python -m nclm.cli evaluate-neural --config configs/nclm_v0_4.json \
+python scripts/benchmark_training.py \
+  --config configs/nclm_v0_4_1.json \
   --manifest datasets/lv0_tinystories/manifest.jsonl \
-  --checkpoint artifacts/checkpoints/nclm_lv0_v0_4_latest.pt \
-  --split validation --device auto --report artifacts/evaluations/lv0_validation.json
-python -m nclm.cli generate-text --config configs/nclm_v0_4.json \
-  --checkpoint artifacts/checkpoints/nclm_lv0_v0_4_latest.pt \
-  --prompt 'Once upon a time' --max-new-tokens 80 --device auto
+  --baseline-source /path/to/extracted-v0.4.0-project \
+  --batch-sizes 2,4,8,16 \
+  --gradient-accumulation-steps 1 \
+  --warmup-steps 20 --steps 100 \
+  --validation-interval-steps 100 --checkpoint-interval-steps 100 \
+  --device cuda --precision fp32 \
+  --output-dir artifacts/benchmarks/v0_4_1
 ```
 
-Use the test split only for final reporting after training choices are fixed.
+The report records both source variants' configuration, data fingerprint, wall-clock throughput, validation/checkpoint time and available GPU telemetry. Different batch sizes change effective batch and training trajectory; compare those experiments accordingly. The current local CPU-only smoke comparison did not demonstrate a speedup; a target Colab GPU benchmark is still required. See [`docs/experiments/V0_4_1_BENCHMARK_PROTOCOL.md`](docs/experiments/V0_4_1_BENCHMARK_PROTOCOL.md).
 
-## Bundled smoke dataset
+## Documentation
 
-`datasets/text_sample/` contains two training documents, one validation document and one held-out test document. It is project-authored smoke data to verify software execution. It is not enough to demonstrate meaningful language capability.
+- [v0.4.1 GPU optimization milestone](docs/MILESTONE_V0_4_1_GPU_PERFORMANCE_OPTIMIZATION.md)
+- [Configuration reference](docs/CONFIGURATION_V0_4_1.md)
+- [Google Colab GPU guide](docs/guides/NCLM_LV0_V0_4_1_COLAB_GPU_GUIDE.md)
+- [Benchmark protocol](docs/experiments/V0_4_1_BENCHMARK_PROTOCOL.md)
+- [v0.4.0 checkpoint/recovery milestone](docs/MILESTONE_V0_4_CHECKPOINTING_RECOVERY.md)
 
-## Separate visual-alphabet research
-
-Visual Alphabet Stage 1 Phase 1.1 remains a separate experiment with its own data and training path. It is not joint text-image training and is not part of LV0. The visual experiment source and reports are retained under `configs/`, `datasets/` and `docs/experiments/visual_alphabet/` for provenance. No notebook is required for the LV0 workflow.
-
-## Project safety and data handling
-
-- Do not commit downloaded corpora, private text, credentials, training checkpoints or generated logs.
-- Check source licenses and provenance before training or redistribution.
-- Keep train, validation and test splits isolated.
-- Keep checkpoints, metrics and logs separate.
-- Resume requires the same architecture, tokenizer, dataset manifest and optimization settings; the target total step count may increase. Device changes are allowed, but cross-device results may not be bit-identical.
-- The text trainer supports CPU and NVIDIA CUDA. `auto` prefers CUDA when available; `--device cuda` requires it explicitly.
-
-See [`docs/LV0_SCOPE.md`](docs/LV0_SCOPE.md), [`docs/ROADMAP.md`](docs/ROADMAP.md), and [`docs/MILESTONE_V0_4_CHECKPOINTING_RECOVERY.md`](docs/MILESTONE_V0_4_CHECKPOINTING_RECOVERY.md) for the active release boundaries and evidence.
+The bundled `datasets/text_sample/` corpus is a software smoke test only. It is not enough to demonstrate meaningful language capability. Keep train/validation/test splits isolated, retain dataset fingerprints and do not use the test split for development decisions.

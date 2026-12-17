@@ -204,8 +204,12 @@ def save_checkpoint(
     scheduler_state: Mapping[str, Any],
     training_history: list[dict[str, Any]],
     validation_history: list[dict[str, Any]],
+    scaler_state: Mapping[str, Any] | None = None,
 ) -> Path:
-    """Atomically save model, optimizer, progress, configuration, and RNG state."""
+    """Atomically save model, optimizer, progress, configuration, and RNG state.
+
+    ``scaler_state`` is optional so format-v1 v0.4.0 checkpoints remain valid.
+    """
     if not isinstance(dataset_fingerprint, str) or len(dataset_fingerprint) != 64:
         raise ValueError("dataset_fingerprint must be a SHA-256 hex digest")
     progress_data = _validate_progress(progress)
@@ -246,6 +250,7 @@ def save_checkpoint(
             for name, tensor in model.state_dict().items()
         },
         "optimizer_state": optimizer.state_dict(),
+        "scaler_state": dict(scaler_state) if scaler_state is not None else None,
         "progress": progress_data,
         "scheduler_state": scheduler_state_data,
         "training_history": list(training_history),
@@ -306,6 +311,10 @@ def load_checkpoint(
     optimizer_state = payload.get("optimizer_state")
     if not isinstance(model_state, dict) or not isinstance(optimizer_state, dict):
         raise CheckpointError("Checkpoint is missing model or optimizer state")
+    scaler_state = payload.get("scaler_state")
+    if scaler_state is not None and not isinstance(scaler_state, dict):
+        raise CheckpointError("Checkpoint AMP scaler state is invalid")
+
     rng_state = payload.get("rng_state")
     if not isinstance(rng_state, dict):
         raise CheckpointError("Checkpoint is missing random-number generator state")
@@ -348,6 +357,7 @@ def load_checkpoint(
     return {
         "progress": progress,
         "scheduler_state": payload.get("scheduler_state", {}),
+        "scaler_state": scaler_state,
         "training_history": payload.get("training_history", []),
         "validation_history": payload.get("validation_history", []),
         "created_at": payload.get("created_at"),

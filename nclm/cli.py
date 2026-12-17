@@ -165,7 +165,7 @@ def _cmd_predict(args):
 
 
 def _cmd_train_neural(args):
-    """Train the NCLM unified text Transformer; checkpointing is opt-in for v0.4."""
+    """Train the NCLM unified text Transformer with configurable v0.4.1 performance settings."""
     from nclm.checkpoints.manager import inspect_checkpoint
     from nclm.neural.tokenizer import ByteTokenizer
     from nclm.neural.transformer import NCLMUnifiedTransformer, TransformerConfig
@@ -179,8 +179,23 @@ def _cmd_train_neural(args):
 
     model_config = TransformerConfig.from_json(args.config)
     training_config = TrainingConfig.from_json(args.config)
-    if args.device is not None:
-        training_config = replace(training_config, device=args.device)
+    overrides = {}
+    for argument_name, config_name in (
+        ("device", "device"),
+        ("batch_size", "batch_size_sequences"),
+        ("gradient_accumulation_steps", "gradient_accumulation_steps"),
+        ("precision", "precision"),
+        ("validation_interval_steps", "validation_interval_steps"),
+        ("pin_memory", "pin_memory"),
+        ("non_blocking_transfer", "non_blocking_transfer"),
+        ("dashboard_interval_steps", "dashboard_interval_steps"),
+        ("monitor_gpu", "monitor_gpu"),
+    ):
+        value = getattr(args, argument_name, None)
+        if value is not None:
+            overrides[config_name] = value
+    if overrides:
+        training_config = replace(training_config, **overrides)
     with Path(args.config).open("r", encoding="utf-8") as stream:
         config_payload = json.load(stream)
     if args.max_steps is not None:
@@ -274,6 +289,7 @@ def _cmd_train_neural(args):
         "checkpoint_saved": result.checkpoint_saved,
         "checkpoint_path": result.checkpoint_path,
         "save_every_steps": save_every_steps,
+        "performance": result.performance,
         "curriculum_id": dataset_metadata.get("curriculum_id"),
         "trained_through_stage": through_stage,
         "initialized_from_checkpoint": (
@@ -647,7 +663,7 @@ def build_parser():
 
     neural_train = sub.add_parser(
         "train-neural",
-        help="Train the NCLM unified text Transformer with v0.4 checkpoint and recovery support",
+        help="Train the NCLM unified text Transformer with v0.4.1 performance and checkpoint support",
     )
     neural_train.add_argument(
         "--manifest", default="datasets/text_sample/manifest.jsonl",
@@ -655,11 +671,43 @@ def build_parser():
     )
     neural_train.add_argument(
         "--config", default="configs/nclm_v0_4.json",
-        help="NCLM v0.4 integrated architecture, training and checkpoint configuration",
+        help="NCLM integrated architecture, training and checkpoint configuration (v0.4 or v0.4.1)",
     )
     neural_train.add_argument(
         "--device", default=None,
         help="Execution device: auto (prefer CUDA), cpu, cuda, or cuda:N; default comes from config",
+    )
+    neural_train.add_argument(
+        "--batch-size", type=int, default=None,
+        help="Micro-batch size in sequences (overrides training.batch_size_sequences)",
+    )
+    neural_train.add_argument(
+        "--gradient-accumulation-steps", type=int, default=None,
+        help="Micro-batches per optimizer update",
+    )
+    neural_train.add_argument(
+        "--precision", choices=["fp32", "fp16"], default=None,
+        help="Numerical precision; fp16 requires CUDA, fp32 preserves legacy behavior",
+    )
+    neural_train.add_argument(
+        "--validation-interval-steps", type=int, default=None,
+        help="Run full validation every N optimizer steps",
+    )
+    neural_train.add_argument(
+        "--pin-memory", action=argparse.BooleanOptionalAction, default=None,
+        help="Enable/disable pinned CPU batches for CUDA transfers",
+    )
+    neural_train.add_argument(
+        "--non-blocking-transfer", action=argparse.BooleanOptionalAction, default=None,
+        help="Enable/disable non-blocking host-to-device copies",
+    )
+    neural_train.add_argument(
+        "--dashboard-interval-steps", type=int, default=None,
+        help="Print live dashboard every N successful optimizer steps",
+    )
+    neural_train.add_argument(
+        "--monitor-gpu", action=argparse.BooleanOptionalAction, default=None,
+        help="Enable/disable best-effort nvidia-smi telemetry",
     )
     neural_train.add_argument(
         "--max-steps", type=int, default=None,
@@ -671,11 +719,11 @@ def build_parser():
     )
     neural_train.add_argument(
         "--checkpoint", default=None,
-        help="Optional checkpoint output path (checkpointing belongs to v0.4)",
+        help="Optional checkpoint output path; v0.4.0 and v0.4.1 format-v1 checkpoints are supported",
     )
     neural_train.add_argument(
         "--resume", default=None,
-        help="Optional v0.4 exact-resume path; requires the same dataset and training settings",
+        help="Optional v0.4.0/v0.4.1 exact-resume path; requires matching dataset and training settings",
     )
     neural_train.add_argument(
         "--initialize-from", default=None,

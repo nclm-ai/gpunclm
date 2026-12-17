@@ -2,38 +2,44 @@
 
 ## Current integrated release
 
-**Package version:** `0.4.0`  
+**Software/package version:** `0.4.1`  
 **Learning target:** `LV0 — Basic representations and neural processing`  
 **Architecture version:** `0.2.0`  
 **Model lineage:** `nclm_unified`
 
-NCLM v0.4.0 integrates the four foundation milestones. The model architecture remains the v0.2 Transformer; v0.3 added text training; v0.4 adds verifiable checkpoint persistence and resume.
+NCLM v0.4.1 is an execution/observability optimization release on top of the v0.4.0 integrated foundation. The Transformer architecture, tokenizer, dataset methodology and LV0 next-token objective remain unchanged.
 
 | Milestone | Capability | Status |
 |---|---|---|
 | v0.1 | Unified neural architecture | Complete |
 | v0.2 | Text Transformer | Complete |
 | v0.3 | Text-training foundation | Complete |
-| v0.4 | Checkpointing, safe loading, recovery and reproducible resume | Implemented; 35 focused device/training/checkpoint tests pass, 1 CUDA-only test skipped on CPU host |
+| v0.4 | Checkpointing, safe loading, exact resume and CPU/CUDA support | Preserved |
+| v0.4.1 | AMP option, CUDA batch transfers, training dashboard, performance metrics and benchmark runner | Implemented; target Colab GPU benchmark pending |
 
 ## Active LV0 workflow
 
-- Use `configs/nclm_v0_4.json` for the integrated configuration.
-- Use `scripts/prepare_lv0_tinystories.py` to prepare a bounded TinyStories sample with provenance-aware JSONL manifests.
-- Use `python -m nclm.cli train-neural` with an explicit checkpoint path.
-- Use `checkpoint-info`, `evaluate-neural` and `generate-text` to inspect and evaluate saved runs.
-- Follow [`guides/NCLM_LV0_V0_4_COLAB_DRIVE_GUIDE.md`](guides/NCLM_LV0_V0_4_COLAB_DRIVE_GUIDE.md) for a Markdown-only Google Colab GPU + Google Drive workflow.
+- Use `configs/nclm_v0_4_1.json` for new experiments.
+- Keep `configs/nclm_v0_4.json` for legacy behavior and exact compatibility.
+- Use `scripts/prepare_lv0_tinystories.py` to prepare or restore a provenance-aware LV0 manifest.
+- Use `python -m nclm.cli train-neural` with a separate v0.4.1 checkpoint path.
+- Use `scripts/benchmark_training.py` to compare the original v0.4.0 source tree with v0.4.1 under matched conditions.
+- Follow [`guides/NCLM_LV0_V0_4_1_COLAB_GPU_GUIDE.md`](guides/NCLM_LV0_V0_4_1_COLAB_GPU_GUIDE.md) for Colab and Drive.
 
-## Runtime limitation
+## Performance status
 
-The active text trainer supports CPU and NVIDIA CUDA. The v0.4 config selects `device="auto"`, which prefers CUDA when available and falls back to CPU. Training, validation, evaluation and generation share the selected device. Colab GPU execution is documented in the v0.4 Drive guide.
+FP32 remains the default. FP16 AMP, GradScaler checkpoint state, optional pinned memory/non-blocking transfer, configurable validation/checkpoint intervals and live telemetry are implemented. The local implementation host had CPU-only PyTorch and no `nvidia-smi`, so CUDA/T4 performance and FP16 stability are not yet verified. The bundled CPU smoke comparison did not show a speedup and is not a representative throughput benchmark.
+
+## Checkpoint handling
+
+The v0.4.0 checkpoint format version 1 remains readable. `scaler_state` is optional; legacy files without it load normally. Exact resume requires matching the stored training signature. `--initialize-from` loads only compatible model weights and starts a new optimizer and step count.
 
 ## Separate retained workstreams
 
 - Visual Alphabet Stage 1 Phase 1.1 remains a separate experiment, not joint text-image training.
-- Older Stage A / Stage B materials remain archived for provenance and are not active model releases.
+- Older Stage A / Stage B materials remain archived for provenance.
 - `docs/reference/` contains target designs and is not proof of current implementation.
 
 ## Release boundary
 
-NCLM v0.4.0 is the integrated LV0 foundation release, not the final NCLM v1.0 model. Broad language competence depends on training scale and data; multimodal and cognitive capabilities remain future work.
+v0.4.1 is a training-system performance/measurement release, not a new architecture or a claim that LV0 has learned broad language competence. Measured language quality still depends on the selected corpus, training schedule and held-out evaluation.
