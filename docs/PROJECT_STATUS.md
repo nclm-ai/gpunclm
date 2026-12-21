@@ -1,8 +1,16 @@
 # NCLM project status
 
-## Current integrated release
+## Current software release
 
-**Software/package version:** `0.4.1`  
+**Software/package version:** `0.5.0`  
+**Current development milestone:** `LV1 — Existing Dataset Foundation`  
+**Existing model lineage retained:** `nclm_unified`, architecture version `0.2.0`; v0.4.1 text-model/training/checkpoint behavior is preserved.
+
+v0.5.0 adds dataset catalog, existing-dataset importers, provenance records and manifest integrity checks. It is a data-infrastructure release, not a new Transformer architecture or visual-model training release. Source archives for third-party datasets are not bundled. Real-data acceptance requires acquisition, rights review, import and an audit on the user's selected dataset.
+
+## Retained v0.4.1 model/training baseline
+
+**Previous integrated model/training baseline:** `0.4.1`  
 **Learning target:** `LV0 — Basic representations and neural processing`  
 **Architecture version:** `0.2.0`  
 **Model lineage:** `nclm_unified`
@@ -15,7 +23,8 @@ NCLM v0.4.1 is an execution/observability optimization release on top of the v0.
 | v0.2 | Text Transformer | Complete |
 | v0.3 | Text-training foundation | Complete |
 | v0.4 | Checkpointing, safe loading, exact resume and CPU/CUDA support | Preserved |
-| v0.4.1 | AMP option, CUDA batch transfers, training dashboard, performance metrics and benchmark runner | Implemented; target Colab GPU benchmark pending |
+| v0.4.1 | AMP option, CUDA batch transfers, training dashboard, performance metrics and benchmark runner | Preserved; target Colab GPU benchmark pending |
+| v0.5.0 | LV1 existing-dataset catalog, importers, provenance and audit foundation | Implemented; actual dataset acquisition and audit pending |
 
 ## Active LV0 workflow
 
@@ -39,6 +48,10 @@ The v0.4.0 checkpoint format version 1 remains readable. `scaler_state` is optio
 - Visual Alphabet Stage 1 Phase 1.1 remains a separate experiment, not joint text-image training.
 - Older Stage A / Stage B materials remain archived for provenance.
 - `docs/reference/` contains target designs and is not proof of current implementation.
+
+## v0.5.0 dataset foundation boundary
+
+The current visual classifier remains the existing 52-letter experiment. HASYv2 imports are stored as a separate 369-class symbol dataset and are not yet wired to that classifier. No new training objective, model output head or architecture has been added. See [`MILESTONE_V0_5_0_LV1_EXISTING_DATASET_FOUNDATION.md`](MILESTONE_V0_5_0_LV1_EXISTING_DATASET_FOUNDATION.md).
 
 ## Release boundary
 

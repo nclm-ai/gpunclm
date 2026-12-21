@@ -269,6 +269,18 @@ def download_emnist(root: str | Path = DEFAULT_ROOT, *, retries: int = 4) -> dic
         "license_status": "Not asserted: NIST landing page and Readme must be reviewed for applicable rights; no license is inferred.",
         "downloaded_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     })
+    _json_write(metadata / "dataset_card.json", {
+        "dataset_id": "emnist_byclass",
+        "dataset_name": "EMNIST ByClass",
+        "source_version": DATASET_VERSION,
+        "source_url": NIST_ARCHIVE_URL,
+        "readme_url": NIST_README_URL,
+        "license_id": None,
+        "rights_status": "review_required",
+        "rights_note": "The NIST dataset landing page and README must be reviewed for applicable rights. This project does not infer a license from the host institution or download availability.",
+        "rights_verification_note": "No license grant or redistribution permission is asserted by this project.",
+        "visual_domain": "handwritten_isolated_characters",
+    })
     print("[download] Complete. Raw ByClass files and source metadata are ready.", flush=True)
     return {
         "status": "downloaded",

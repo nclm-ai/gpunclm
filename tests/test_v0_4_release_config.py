@@ -12,8 +12,8 @@ from scripts.prepare_lv0_tinystories import _split_for_text
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_package_version_is_v0_4_1() -> None:
-    assert __version__ == "0.4.1"
+def test_package_version_is_v0_5_0() -> None:
+    assert __version__ == "0.5.0"
 
 
 def test_v0_4_keeps_v0_3_transformer_architecture() -> None:
