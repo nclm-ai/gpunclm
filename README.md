@@ -1,4 +1,7 @@
-# NCLM — Unified Neural Model (v0.4.1)
+# NCLM — Unified Neural Model (software v0.5.0)
+
+**Current software release:** v0.5.0 — LV1 Existing Dataset Foundation. It extends the existing v0.4.1 model/training repository without changing the v0.4.1 Transformer architecture, text trainer, tokenizer or checkpoint format. The LV1 milestone in this release is dataset infrastructure; visual-model training with expanded datasets is not yet part of v0.5.0.
+
 
 NCLM v0.4.1 is the GPU execution and training-system optimization release built on the existing v0.4.0 LV0 foundation. It preserves the unified model, Transformer architecture, tokenizer, learning objective and checkpoint format while adding optional CUDA FP16, optimized batch transfer, configurable training intervals, live telemetry and reproducible throughput benchmarks.
 
@@ -13,6 +16,7 @@ This is a small research prototype, not a general-purpose assistant or a proven 
 | v0.3 | Text-training foundation | Complete |
 | v0.4.0 | Checkpointing, saving, loading, recovery and reproducibility | Preserved baseline |
 | v0.4.1 | GPU execution, AMP option, live monitoring and benchmarking | Implemented; target Colab GPU measurements pending |
+| v0.5.0 | LV1 existing-dataset catalog, importers, provenance and integrity audits | Software foundation implemented; real-data acceptance pending |
 
 The architecture lineage remains `nclm_unified`, architecture version `0.2.0`. v0.4.1 is not a new model architecture or learning stage.
 
@@ -121,3 +125,17 @@ The report records both source variants' configuration, data fingerprint, wall-c
 - [v0.4.0 checkpoint/recovery milestone](docs/MILESTONE_V0_4_CHECKPOINTING_RECOVERY.md)
 
 The bundled `datasets/text_sample/` corpus is a software smoke test only. It is not enough to demonstrate meaningful language capability. Keep train/validation/test splits isolated, retain dataset fingerprints and do not use the test split for development decisions.
+
+## v0.5.0 — LV1 Existing Dataset Foundation
+
+The v0.5.0 software release adds `nclm datasets` commands for reviewing the existing dataset catalog, importing HASYv2 published folds, importing existing ImageFolder splits, and auditing manifests/split leakage. It does not generate training data or start visual-model training. Read the [v0.5.0 milestone and commands](docs/MILESTONE_V0_5_0_LV1_EXISTING_DATASET_FOUNDATION.md).
+
+```bash
+python -m nclm.cli datasets catalog
+python -m nclm.cli datasets info hasyv2
+python -m nclm.cli datasets download-hasyv2
+python -m nclm.cli datasets import-hasyv2 --source-root /path/printed/as/dataset_root --output-root datasets/lv1/hasyv2_fold1 --fold 1
+python -m nclm.cli datasets audit datasets/lv1/hasyv2_fold1 --hash-images
+```
+
+The source ZIP does not contain third-party dataset archives. Review each source's terms and import only datasets whose intended use is permitted.

@@ -60,3 +60,10 @@ htmlcov/
 .idea/
 .DS_Store
 Thumbs.db
+
+# User-acquired/imported LV1 datasets (never bundle third-party data in source releases)
+/datasets/lv1/*/raw/
+/datasets/lv1/*/processed/
+/datasets/lv1/*/previews/
+/datasets/lv1/*/manifests/*.jsonl
+/datasets/lv1/*/metadata/foundation_audit.json

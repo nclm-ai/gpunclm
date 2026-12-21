@@ -83,3 +83,35 @@ The checkpoint manager performs atomic writes, SHA-256 integrity verification, r
 ## 8. Result
 
 The v0.4.0 LV0 source now supports CPU and NVIDIA CUDA in its text training, validation, checkpoint resume, evaluation and generation workflows. The complete available automated suite passes **126 tests with one CUDA-only test skipped on this CPU-only host**. The CPU smoke path is verified. Actual GPU execution must still be confirmed in the user's CUDA-enabled Colab runtime before describing a training run as GPU-verified.
+
+
+---
+
+# v0.5.0 dataset-foundation addendum — 21 December 2026
+
+The current package release is now `0.5.0`. The earlier v0.4.0/v0.4.1 audit above is retained as historical evidence for the base model/training system.
+
+- The v0.4.1 Transformer, text-training, checkpoint and GPU-performance paths were preserved.
+- Added a catalog of existing visual character/symbol/handwriting datasets with per-source rights status.
+- Added a generic pre-split ImageFolder importer which copies existing images unchanged and emits per-sample provenance manifests.
+- Added a HASYv2 classification-fold importer; it retains the official fold test data and holds out validation by `user_id` groups from the official training fold.
+- Added a generic manifest/file/label/split auditor with optional exact-image duplicate checking.
+- No synthetic training samples are created. Fixture images used by unit tests are only test data.
+- Third-party dataset archives are not bundled. EMNIST/HASYv2 real-data import and final data acceptance must be performed after the user obtains the upstream files and reviews their terms.
+
+
+### v0.5.0 automated release verification
+
+| Check | Result | Notes |
+|---|---|---|
+| Complete test suite | PASS | `python -m pytest -q` — **147 passed, 2 skipped** |
+| CUDA-only tests | SKIPPED as expected | This build environment has CPU-only PyTorch; the two skipped tests require CUDA. |
+| Python compilation | PASS | `python -m compileall -q nclm scripts tests` |
+| Editable package install | PASS | `python -m pip install -e . --no-deps --no-build-isolation` using the installed build tools |
+| Package version | PASS | `nclm --version` reports `NCLM 0.5.0` |
+| Dataset CLI | PASS | `datasets --help`, `datasets catalog`, and `datasets info hasyv2` |
+| Importer/auditor tests | PASS | 11 focused v0.5.0 dataset-foundation tests |
+
+The source archive contains no third-party dataset archives. The importer and auditor were validated against unit-test fixtures; full-data acceptance still requires downloading the selected upstream datasets, reviewing their terms, importing real data, and retaining the resulting audit reports.
+
+See `docs/MILESTONE_V0_5_0_LV1_EXISTING_DATASET_FOUNDATION.md` for command examples and detailed boundaries.

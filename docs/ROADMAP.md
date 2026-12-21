@@ -8,6 +8,16 @@
 | **v0.4.0** | Checkpointing, safe load, recovery and reproducibility | LV0.4 — Preserve learned representations and resume training | Preserved baseline |
 | **v0.4.1** | GPU execution, AMP option, dashboard, transfer and benchmark improvements | Same LV0 objective; no new learning stage | Implemented; target Colab GPU validation pending |
 
+## v0.5.0 — LV1 Existing Dataset Foundation
+
+| Software release | Development objective | Learning objective | Status |
+|---|---|---|---|
+| **v0.5.0** | Existing dataset catalog, provenance, importers, manifest checks and split-leakage audits | LV1 data foundation only; no visual-model training in this version | Software implementation complete; real-data acceptance pending |
+
+The release preserves the v0.4.1 Transformer and training stack. It adds a HASYv2 fold importer, a generic ImageFolder importer for sources that already provide train/validation/test splits, and an audit CLI. No synthetic training data is created. Dataset terms are tracked per source; unknown permissions remain flagged for review.
+
+The v0.5.0 importer does not connect HASYv2's 369 classes to the existing 52-output visual head. That model integration and any additional visual training belong to later LV1 milestones.
+
 ## v0.4.1 boundary
 
 NCLM v0.4.1 builds on the integrated v0.4.0 implementation. It retains `nclm_unified`, architecture version `0.2.0`, parameter structure, `utf8_byte_v1`, dataset methodology and next-token objective. Its main additions are opt-in FP16, GradScaler state persistence, pinned/non-blocking CUDA batch transfers, tunable validation/checkpoint intervals, live GPU telemetry, JSONL timing metrics and controlled v0.4.0/v0.4.1 benchmark tooling.
@@ -24,4 +34,4 @@ The LV0 training objective remains next-token prediction on text. It does not ad
 
 ## Future work
 
-No v0.5+ capability is declared complete here. Future work must be assigned a new model version only after the scope, data rights, evaluation method and acceptance criteria are defined.
+No later LV1 visual-model training milestone is declared complete here. v0.5.1+ work must follow dataset acceptance and must preserve the existing NCLM model lineage unless a documented architecture change is approved.

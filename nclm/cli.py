@@ -506,6 +506,62 @@ def _load_visual_alphabet_config(config_path):
     return payload, model_config
 
 
+
+def _cmd_datasets_catalog(args):
+    from nclm.datasets.catalog import list_datasets
+    print(json.dumps({"datasets": list_datasets()}, indent=2, ensure_ascii=False))
+
+
+def _cmd_datasets_info(args):
+    from nclm.datasets.catalog import get_dataset
+    try:
+        payload = get_dataset(args.dataset_id)
+    except KeyError as exc:
+        raise ValueError(str(exc)) from exc
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+
+
+def _cmd_datasets_audit(args):
+    from nclm.datasets.foundation import audit_dataset
+    report = audit_dataset(args.root, hash_images=args.hash_images, write_report=not args.no_write_report)
+    if args.output:
+        _write_json_report(report, args.output)
+        report["report_path"] = str(Path(args.output).resolve())
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    if report["technical_integrity"] != "passed":
+        raise ValueError("dataset audit failed; inspect the errors in the report")
+
+
+def _cmd_datasets_import_imagefolder(args):
+    from nclm.datasets.foundation import import_imagefolder_dataset
+    report = import_imagefolder_dataset(
+        args.source_root, args.output_root,
+        dataset_id=args.dataset_id,
+        source_version=args.source_version,
+        source_url=args.source_url,
+        license_id=args.license_id,
+        rights_status=args.rights_status,
+        rights_note=args.rights_note,
+        visual_domain=args.visual_domain,
+    )
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+
+
+def _cmd_datasets_download_hasyv2(args):
+    from nclm.datasets.hasyv2 import download_hasyv2
+    print(json.dumps(download_hasyv2(args.output_root, retries=args.retries), indent=2, ensure_ascii=False))
+
+
+def _cmd_datasets_import_hasyv2(args):
+    from nclm.datasets.hasyv2 import import_hasyv2_fold
+    report = import_hasyv2_fold(
+        args.source_root, args.output_root,
+        fold=args.fold,
+        validation_ratio=args.validation_ratio,
+        seed=args.seed,
+    )
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+
 def _cmd_visual_alphabet_download(args):
     from nclm.datasets.visual_alphabet import download_emnist
     print("[visual-alphabet] Download command started.", flush=True)
@@ -789,6 +845,51 @@ def build_parser():
     generate_text.add_argument("--device", default=None,
                                help="Inference device: auto, cpu, cuda, or cuda:N")
     generate_text.set_defaults(func=_cmd_generate_text)
+
+    datasets_cli = sub.add_parser(
+        "datasets",
+        help="Catalog, import and audit existing LV1 datasets (no synthetic sample generation)",
+    )
+    datasets_sub = datasets_cli.add_subparsers(dest="datasets_command", required=True)
+    datasets_catalog = datasets_sub.add_parser("catalog", help="List curated existing dataset candidates and rights status")
+    datasets_catalog.set_defaults(func=_cmd_datasets_catalog)
+    datasets_info = datasets_sub.add_parser("info", help="Show source, scope, and rights details for one dataset")
+    datasets_info.add_argument("dataset_id")
+    datasets_info.set_defaults(func=_cmd_datasets_info)
+    datasets_audit = datasets_sub.add_parser("audit", help="Audit an existing dataset's manifests, files, labels and splits")
+    datasets_audit.add_argument("root")
+    datasets_audit.add_argument("--hash-images", action="store_true", help="Hash every sample image and check exact duplicate leakage")
+    datasets_audit.add_argument("--output", default=None, help="Optional additional JSON audit report path")
+    datasets_audit.add_argument("--no-write-report", action="store_true", help="Do not write metadata/foundation_audit.json")
+    datasets_audit.set_defaults(func=_cmd_datasets_audit)
+    datasets_imagefolder = datasets_sub.add_parser(
+        "import-imagefolder", help="Import pre-existing train/validation/test class folders without altering images"
+    )
+    datasets_imagefolder.add_argument("--source-root", required=True)
+    datasets_imagefolder.add_argument("--output-root", required=True)
+    datasets_imagefolder.add_argument("--dataset-id", required=True)
+    datasets_imagefolder.add_argument("--source-version", required=True)
+    datasets_imagefolder.add_argument("--source-url", required=True)
+    datasets_imagefolder.add_argument("--license-id", default=None)
+    datasets_imagefolder.add_argument("--rights-status", choices=["license_declared", "permission_confirmed_by_operator", "restricted_noncommercial", "review_required", "unknown"], default="review_required")
+    datasets_imagefolder.add_argument("--rights-note", required=True)
+    datasets_imagefolder.add_argument("--visual-domain", default="handwritten_isolated_characters")
+    datasets_imagefolder.set_defaults(func=_cmd_datasets_import_imagefolder)
+    datasets_hasy_download = datasets_sub.add_parser(
+        "download-hasyv2", help="Download and checksum-verify the official HASYv2 archive"
+    )
+    datasets_hasy_download.add_argument("--output-root", default="datasets/lv1/_downloads/hasyv2")
+    datasets_hasy_download.add_argument("--retries", type=int, default=4)
+    datasets_hasy_download.set_defaults(func=_cmd_datasets_download_hasyv2)
+    datasets_hasy = datasets_sub.add_parser(
+        "import-hasyv2", help="Import one official HASYv2 fold with user-group validation and preserved test data"
+    )
+    datasets_hasy.add_argument("--source-root", required=True, help="Extracted HASYv2 dataset root")
+    datasets_hasy.add_argument("--output-root", required=True)
+    datasets_hasy.add_argument("--fold", type=int, choices=range(1, 11), default=1)
+    datasets_hasy.add_argument("--validation-ratio", type=float, default=0.1)
+    datasets_hasy.add_argument("--seed", type=int, default=20261221)
+    datasets_hasy.set_defaults(func=_cmd_datasets_import_hasyv2)
 
     visual_alphabet = sub.add_parser(
         "visual-alphabet",
